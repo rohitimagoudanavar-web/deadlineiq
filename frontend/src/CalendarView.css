@@ -1,0 +1,62 @@
+.cv-page { color: #eef2ff; font-family: 'DM Sans',sans-serif; }
+.cv-heading { display:flex; align-items:end; justify-content:space-between; gap:20px; margin-bottom:25px; }
+.cv-kicker { display:flex; align-items:center; gap:7px; color:#a994ff; font-size:9px; font-weight:700; letter-spacing:1.6px; }
+.cv-heading h1 { font:700 clamp(28px,3.5vw,40px)/1.15 'Space Grotesk',sans-serif; letter-spacing:-1.5px; margin:13px 0 8px; }
+.cv-heading h1 span { color:#a891ff; }
+.cv-heading p { color:#929db1; font-size:12px; margin:0; }
+.cv-add-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:8px; padding:11px 15px; color:white; background:linear-gradient(110deg,#7859cf,#9877ef); font:600 11px 'DM Sans'; cursor:pointer; }
+.cv-layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(250px,.8fr); gap:17px; }
+.cv-calendar-card,.cv-agenda { border:1px solid #20283a; border-radius:15px; background:linear-gradient(145deg,#121a2a,#101522); padding:21px; min-width:0; }
+.cv-month-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+.cv-month-header h2,.cv-agenda-heading h2 { font:600 22px 'Space Grotesk'; margin:7px 0 0; }
+.cv-month-header h2 span { color:#a994ff; }
+.cv-month-actions { display:flex; gap:7px; }
+.cv-month-actions button { display:grid; place-items:center; width:34px; height:34px; border:1px solid #303b51; border-radius:8px; color:#c5b5ff; background:#1a2031; cursor:pointer; }
+.cv-month-actions button:hover { background:#30264c; }
+.cv-week-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+.cv-weekday { text-align:center; color:#8290a8; font-size:10px; padding:10px 0; }
+.cv-day { min-width:0; min-height:78px; display:flex; flex-direction:column; align-items:flex-start; padding:9px 7px; border:1px solid #222c40; border-radius:8px; background:#111827; color:#dce3f4; cursor:pointer; text-align:left; transition:.15s; }
+.cv-day:hover { border-color:#856bd0; background:#1c2034; }
+.cv-day.cv-blank { visibility:hidden; cursor:default; }
+.cv-day.cv-selected { border-color:#a58aff; background:linear-gradient(145deg,#382b58,#211d39); box-shadow:inset 0 0 0 1px #a58aff44; }
+.cv-day.cv-today:not(.cv-selected) { border-color:#55bfa0; }
+.cv-day-number { font-size:12px; font-weight:600; }
+.cv-dots { display:flex; gap:4px; margin-top:9px; }
+.cv-dot { display:inline-block; width:6px; height:6px; border-radius:50%; }
+.cv-dot.high { background:#ff8f9a; }.cv-dot.medium { background:#f3c47d; }.cv-dot.low { background:#72d9b0; }
+.cv-event-count { color:#b9a9ef; font-size:8px; margin-top:5px; overflow:hidden; white-space:nowrap; max-width:100%; }
+.cv-legend { display:flex; flex-wrap:wrap; gap:17px; margin-top:19px; padding-top:14px; border-top:1px solid #20283a; }
+.cv-legend span { display:flex; align-items:center; gap:7px; color:#929db1; font-size:9px; }
+.cv-agenda-heading { padding-bottom:18px; border-bottom:1px solid #20283a; }
+.cv-agenda-heading h2 { font-size:21px; }
+.cv-agenda-heading p { color:#8995aa; font-size:10px; margin:5px 0 0; }
+.cv-agenda-list { min-height:220px; }
+.cv-event { display:flex; align-items:flex-start; gap:10px; padding:16px 0; border-bottom:1px solid #222c40; }
+.cv-event-line { width:3px; align-self:stretch; min-height:53px; border-radius:4px; }
+.cv-event-line.high { background:#ff8f9a; }.cv-event-line.medium { background:#f3c47d; }.cv-event-line.low { background:#72d9b0; }
+.cv-event-content { flex:1; min-width:0; }
+.cv-event-content > strong { display:block; font-size:11px; line-height:1.5; }
+.cv-event-content > span { display:flex; align-items:center; gap:5px; color:#8e9bb1; font-size:9px; margin-top:7px; }
+.cv-priority { display:inline-block; margin-top:8px; padding:4px 7px; border-radius:5px; font-size:8px; }
+.cv-priority.high { color:#ff9d9d; background:#482a35; }.cv-priority.medium { color:#f3c47d; background:#423725; }.cv-priority.low { color:#7ed9b3; background:#203b36; }
+.cv-remove { color:#78849a; background:transparent; border:0; cursor:pointer; padding:3px; }
+.cv-remove:hover { color:#ff8f9a; }
+.cv-no-events { min-height:220px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:10px; color:#a994ff; text-align:center; }
+.cv-no-events strong { color:#dce3f4; font-size:12px; }
+.cv-no-events span { color:#8995aa; font-size:10px; }
+.cv-agenda-add { width:100%; display:flex; justify-content:center; align-items:center; gap:7px; padding:11px; border:1px dashed #5b4a82; border-radius:8px; color:#bdaaff; background:#28213c55; font:600 10px 'DM Sans'; cursor:pointer; }
+.cv-calendar-footer { display:flex; justify-content:space-between; padding:18px 3px; color:#75829a; font-size:9px; }
+.cv-calendar-footer > div { display:flex; align-items:center; gap:8px; color:#7ddab5; }
+.cv-online-dot { width:6px; height:6px; border-radius:50%; background:#54dfac; box-shadow:0 0 9px #54dfac; }
+.cv-modal-bg { position:fixed; inset:0; z-index:40; background:#03050bd9; backdrop-filter:blur(8px); display:grid; place-items:center; padding:20px; }
+.cv-modal { width:min(420px,100%); padding:24px; display:grid; gap:15px; border:1px solid #3c365a; border-radius:16px; background:#121827; }
+.cv-modal-top { display:flex; justify-content:space-between; align-items:start; }
+.cv-modal-top h2 { font:600 22px 'Space Grotesk'; margin:7px 0; }
+.cv-modal-top button { border:0; color:#aab4c7; background:transparent; cursor:pointer; }
+.cv-modal label { display:grid; gap:7px; color:#aeb8cb; font-size:11px; }
+.cv-modal input,.cv-modal select { width:100%; padding:12px; border:1px solid #303b51; border-radius:8px; outline:none; color:#eef2ff; background:#0b1120; font:12px 'DM Sans'; }
+.cv-modal input:focus,.cv-modal select:focus { border-color:#9b83ff; }
+.cv-modal input[type="date"] { color-scheme:dark; }
+.cv-submit { margin-top:5px; }
+@media(max-width:850px) { .cv-layout { grid-template-columns:1fr; } .cv-agenda-list { min-height:auto; } }
+@media(max-width:500px) { .cv-heading { align-items:flex-start; flex-direction:column; } .cv-calendar-card,.cv-agenda { padding:13px; } .cv-week-grid { gap:3px; } .cv-day { min-height:59px; padding:6px 4px; } .cv-event-count { font-size:7px; } .cv-legend { gap:10px; } .cv-calendar-footer { flex-wrap:wrap; gap:10px; } }

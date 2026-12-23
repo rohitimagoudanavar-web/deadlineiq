@@ -1,0 +1,14 @@
+{
+  "name": "deadlineiq",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DEADLINEIQ — AI-Powered Academic Assignment & Deadline Management Platform",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix backend start",
+    "dev": "node dev.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  }
+}
