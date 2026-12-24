@@ -54,7 +54,7 @@ export const API_URL =
     ? import.meta.env.VITE_API_URL
     : import.meta.env.DEV
       ? "http://localhost:8000"
-      : "";
+      : "https://deadlineiq-i90t.onrender.com";
 
 const TOKEN_KEY = "deadlineiq_token";
 const USER_KEY = "deadlineiq_user";

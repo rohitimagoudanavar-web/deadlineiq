@@ -13,6 +13,7 @@ import {
   normalizeDeadlineDate,
   normalizeDeadlineTime,
   generateQRDataURL,
+  generateQRToken,
 } from "./helpers.js";
 
 const router = express.Router();
@@ -54,6 +55,7 @@ export async function fetchStudentAssignments(studentId) {
         t.email AS teacher_email,
         t.branch AS teacher_department,
         ar.status,
+        ar.qr_token,
         ar.marked_at,
         m.full_name AS marked_by_name
       FROM assignment_recipients ar
@@ -99,6 +101,7 @@ export async function fetchStudentAssignments(studentId) {
       markedAt: row.marked_at,
       createdAt: row.created_at,
       questionPdfName: row.question_pdf_name || null,
+      qrToken: row.qr_token || null,
     };
   });
 }
@@ -384,18 +387,36 @@ router.get("/assignments/:id/qr", async (req, res) => {
       )
     ).rows[0];
 
-    if (!recipient || !recipient.qr_token) {
+    if (!recipient) {
       return res.status(404).json({ success: false, error: "QR code not found for this assignment." });
     }
 
+    // Earlier assignments may have recipient rows without a token yet.
+    // Generate one lazily so every student always gets a usable QR.
+    let qrToken = recipient.qr_token;
+    if (!qrToken) {
+      qrToken = generateQRToken();
+      await query(
+        "UPDATE assignment_recipients SET qr_token = $1 WHERE student_id = $2 AND assignment_id = $3",
+        [qrToken, req.user.id, assignmentId]
+      );
+    }
+
+    const frontendOrigin = (
+      process.env.FRONTEND_URL || "http://localhost:5173"
+    )
+      .split(",")[0]
+      .trim()
+      .replace(/\/+$/, "");
+
     const qrDataURL = await generateQRDataURL(
-      `${process.env.FRONTEND_URL || "http://localhost:5173"}/scan?token=${recipient.qr_token}&assignmentId=${assignmentId}`
+      `${frontendOrigin}/scan?token=${qrToken}&assignmentId=${assignmentId}`
     );
 
     return res.json({
       success: true,
       qrDataUrl: qrDataURL,
-      qrToken: recipient.qr_token,
+      qrToken: qrToken,
     });
   } catch (error) {
     console.error("Student QR fetch failed:", error.message || error);

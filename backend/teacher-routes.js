@@ -1399,7 +1399,7 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
 
     const assignment = (
       await query(
-        "SELECT id, title FROM assignments WHERE id = $1 AND created_by = $2",
+        "SELECT id, title, total_marks FROM assignments WHERE id = $1 AND created_by = $2",
         [assignmentId, req.user.id]
       )
     ).rows[0];
@@ -1424,9 +1424,45 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
       return res.status(404).json({ success: false, error: "Invalid QR code." });
     }
 
+    const hasMarks =
+      marksObtained !== undefined && marksObtained !== null && marksObtained !== "";
+    const hasTotal =
+      totalMarks !== undefined && totalMarks !== null && totalMarks !== "";
+
+    let finalObtained = null;
+    let finalTotal = null;
+
+    if (hasMarks) {
+      finalObtained = Number(marksObtained);
+      if (!Number.isFinite(finalObtained) || finalObtained < 0) {
+        return res
+          .status(400)
+          .json({ success: false, error: "Marks obtained must be a non-negative number." });
+      }
+      finalTotal = hasTotal
+        ? Number(totalMarks)
+        : Number(assignment.total_marks || 100);
+      if (!Number.isFinite(finalTotal) || finalTotal <= 0) {
+        return res
+          .status(400)
+          .json({ success: false, error: "Total marks must be greater than zero." });
+      }
+      if (finalObtained > finalTotal) {
+        return res
+          .status(400)
+          .json({ success: false, error: "Marks obtained cannot exceed total marks." });
+      }
+    } else if (hasTotal) {
+      finalTotal = Number(totalMarks);
+      if (!Number.isFinite(finalTotal) || finalTotal <= 0) {
+        return res
+          .status(400)
+          .json({ success: false, error: "Total marks must be greater than zero." });
+      }
+    }
+
     const nowIso = new Date().toISOString();
     const previousStatus = recipient.status;
-    const previousMarks = recipient.marks_obtained;
 
     await withTransaction(async (client) => {
       await client.query(
@@ -1440,8 +1476,8 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
           "Submitted",
           req.user.id,
           nowIso,
-          marksObtained !== undefined ? Number(marksObtained) : null,
-          totalMarks !== undefined ? Number(totalMarks) : null,
+          finalObtained,
+          finalTotal,
           assignmentId,
           recipient.student_id,
         ]
@@ -1458,15 +1494,24 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
       );
     });
 
+    const storedObtained =
+      finalObtained !== null ? finalObtained : recipient.marks_obtained;
+    const storedTotal = finalTotal !== null ? finalTotal : recipient.total_marks;
     const percentage =
-      totalMarks && marksObtained !== undefined
-        ? Math.round((Number(marksObtained) / Number(totalMarks)) * 100)
+      storedObtained !== null &&
+      storedObtained !== undefined &&
+      storedTotal !== null &&
+      storedTotal !== undefined &&
+      Number(storedTotal) > 0
+        ? Math.round((Number(storedObtained) / Number(storedTotal)) * 100)
         : null;
 
     return res.json({
       success: true,
       message: `${recipient.full_name} marked as Submitted via QR scan.${
-        marksObtained !== undefined ? ` Marks: ${marksObtained}/${totalMarks || 100} (${percentage}%)` : ""
+        percentage !== null
+          ? ` Marks: ${storedObtained}/${storedTotal} (${percentage}%)`
+          : ""
       }`,
       student: {
         studentId: recipient.student_id,
@@ -1474,8 +1519,8 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
         usn: recipient.usn,
       },
       marks: {
-        obtained: marksObtained !== undefined ? Number(marksObtained) : recipient.marks_obtained,
-        total: totalMarks !== undefined ? Number(totalMarks) : recipient.total_marks,
+        obtained: storedObtained !== undefined ? storedObtained : null,
+        total: storedTotal !== undefined ? storedTotal : null,
         percentage,
       },
       markedAt: nowIso,
@@ -1552,13 +1597,14 @@ router.get("/assignments/:id/report", async (req, res) => {
       submittedAt: r.marked_at,
     }));
 
+    const percentages = report
+      .map((r) => r.percentage)
+      .filter((p) => p !== null);
     const classAverage =
-      marksEnteredCount > 0
+      percentages.length > 0
         ? Math.round(
-            (report
-              .filter((r) => r.percentage !== null)
-              .reduce((sum, r) => sum + r.percentage, 0) /
-              marksEnteredCount) *
+            (percentages.reduce((sum, p) => sum + p, 0) /
+              percentages.length) *
               100
           ) / 100
         : null;

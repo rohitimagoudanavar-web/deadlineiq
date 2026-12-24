@@ -13,6 +13,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@tailwindcss/vite": "^4.3.5",
+    "@zxing/browser": "^0.2.1",
     "framer-motion": "^15.0.3",
     "lucide-react": "^1.95.0",
     "react": "^19.3.1",

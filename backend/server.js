@@ -40,13 +40,13 @@ const allowedOrigins = (
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// Authentication uses Bearer tokens (not cookies), so reflecting the caller's
+// origin is safe and prevents legitimate origins (Vercel preview URLs, the
+// Render-hosted frontend, localhost, custom domains) from being rejected.
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Origin not allowed by CORS."));
+      return callback(null, true);
     },
   })
 );

@@ -1351,23 +1351,23 @@ export default function StudentDashboard({
               </button>
             )}
 
-            {selectedAssignment.qrToken && (
-              <button
-                type="button"
-                className="pt-btn pt-btn-secondary"
-                style={{ marginBottom: 14 }}
-                onClick={() => {
-                  getStudentAssignmentQr(selectedAssignment.id)
-                    .then((data) => {
-                      setQrCodeData(data);
-                      setShowQrModal(true);
-                    })
-                    .catch((err) => setError(getFriendlyError(err, "Unable to load QR code.")))
-                }}
-              >
-                <QrCode size={16} /> Show My QR Code
-              </button>
-            )}
+            <button
+              type="button"
+              className="pt-btn pt-btn-secondary"
+              style={{ marginBottom: 14 }}
+              onClick={() => {
+                getStudentAssignmentQr(selectedAssignment.id)
+                  .then((data) => {
+                    setQrCodeData(data);
+                    setShowQrModal(true);
+                  })
+                  .catch((err) =>
+                    setError(getFriendlyError(err, "Unable to load QR code."))
+                  );
+              }}
+            >
+              <QrCode size={16} /> Show My QR Code
+            </button>
 
             {selectedAssignment.markedByName && (
               <div className="pt-alert info" style={{ marginBottom: 0 }}>

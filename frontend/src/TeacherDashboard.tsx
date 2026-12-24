@@ -52,6 +52,7 @@ import {
 import ProfileSection from "./components/ProfileSection";
 import NotificationsPanel from "./components/NotificationsPanel";
 import ConfirmDialog from "./components/ConfirmDialog";
+import QrScanner from "./components/QrScanner";
 import "./Dashboard.css";
 import "./Portal.css";
 
@@ -180,6 +181,31 @@ export default function TeacherDashboard({
     setToast(msg);
     window.setTimeout(() => setToast(""), 3500);
   }
+
+  // Pick up a QR token opened from a /scan?token=... link.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("deadlineiq_pending_scan");
+      if (!raw) return;
+      localStorage.removeItem("deadlineiq_pending_scan");
+      const pending = JSON.parse(raw) as {
+        token?: string;
+        assignmentId?: number | null;
+      };
+      if (pending?.token) {
+        setActive("QR Scan");
+        setQrTokenInput(String(pending.token));
+        if (pending.assignmentId) {
+          setSelectedAssignmentId(Number(pending.assignmentId));
+        }
+        showToast(
+          "Scanned QR loaded. Enter marks and click Verify QR & Save Marks."
+        );
+      }
+    } catch {
+      // ignore invalid pending scan data
+    }
+  }, []);
 
   const loadAll = useCallback(async () => {
     setError("");
@@ -596,6 +622,49 @@ export default function TeacherDashboard({
   const [report, setReport] = useState<any>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
+  function handleQrDecoded(text: string) {
+    const trimmed = String(text || "").trim();
+    if (!trimmed) return;
+
+    let token = trimmed;
+    let scannedAssignmentId: number | null = null;
+    try {
+      if (/^https?:\/\//i.test(trimmed)) {
+        const url = new URL(trimmed);
+        token = (url.searchParams.get("token") || trimmed).trim();
+        const aid = Number(url.searchParams.get("assignmentId"));
+        if (Number.isFinite(aid) && aid > 0) scannedAssignmentId = aid;
+      } else if (trimmed.includes("token=")) {
+        const params = new URLSearchParams(trimmed.split("?")[1] || trimmed);
+        token = (params.get("token") || trimmed).trim();
+        const aid = Number(params.get("assignmentId"));
+        if (Number.isFinite(aid) && aid > 0) scannedAssignmentId = aid;
+      }
+    } catch {
+      token = trimmed;
+    }
+
+    if (!token) {
+      setError("That QR code did not contain a valid token.");
+      return;
+    }
+
+    setQrTokenInput(token);
+    setQrScanResult(null);
+
+    if (scannedAssignmentId) {
+      const match = assignments.find((a) => a.id === scannedAssignmentId);
+      if (match) {
+        setSelectedAssignmentId(match.id);
+      } else {
+        setError(
+          "This QR belongs to a different assignment. Select the matching assignment above."
+        );
+      }
+    }
+    showToast("QR scanned! Enter marks (optional) and click Verify QR & Save Marks.");
+  }
+
   // Load report when assignment changes and Report tab is active
   useEffect(() => {
     if (active === "Report" && selectedAssignmentId) {
@@ -793,12 +862,34 @@ export default function TeacherDashboard({
               </div>
 
               <div className="pt-card" style={{ marginBottom: 20 }}>
+                <div className="pt-field" style={{ marginBottom: 16 }}>
+                  <label>Select Assignment</label>
+                  <select
+                    className="pt-select"
+                    value={selectedAssignmentId ?? ""}
+                    onChange={(e) =>
+                      setSelectedAssignmentId(Number(e.target.value) || null)
+                    }
+                  >
+                    {assignments.length === 0 && (
+                      <option value="">No assignments yet</option>
+                    )}
+                    {assignments.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.title} ({a.subject}) — {a.totalRecipients} student(s)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <QrScanner onDecoded={handleQrDecoded} />
+
                 <div className="pt-grid-2">
                   <div className="pt-field">
-                    <label>QR Token</label>
+                    <label>QR Token (auto-filled after scan)</label>
                     <input
                       className="pt-input"
-                      placeholder="Paste QR token here..."
+                      placeholder="Scan QR or paste token here..."
                       value={qrTokenInput}
                       onChange={(e) => setQrTokenInput(e.target.value)}
                     />
@@ -808,6 +899,7 @@ export default function TeacherDashboard({
                     <input
                       className="pt-input"
                       type="number"
+                      min={0}
                       placeholder="e.g. 85"
                       value={marksObtainedInput}
                       onChange={(e) => setMarksObtainedInput(e.target.value)}
@@ -818,23 +910,37 @@ export default function TeacherDashboard({
                     <input
                       className="pt-input"
                       type="number"
-                      placeholder="e.g. 100"
+                      min={1}
+                      placeholder="e.g. 100 (defaults to 100)"
                       value={totalMarksInput}
                       onChange={(e) => setTotalMarksInput(e.target.value)}
                     />
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+                <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
                   <button
                     className="pt-btn pt-btn-primary"
                     onClick={() => {
-                      if (!selectedAssignmentId || !qrTokenInput) return;
+                      if (!selectedAssignmentId) {
+                        setError("Please select an assignment first.");
+                        return;
+                      }
+                      const token = qrTokenInput.trim();
+                      if (!token) {
+                        setError("Please scan a QR code or paste the token.");
+                        return;
+                      }
+                      setError("");
                       setQrScanLoading(true);
                       scanQrCode(
                         selectedAssignmentId,
-                        qrTokenInput,
-                        marksObtainedInput ? Number(marksObtainedInput) : undefined,
-                        totalMarksInput ? Number(totalMarksInput) : undefined
+                        token,
+                        marksObtainedInput !== ""
+                          ? Number(marksObtainedInput)
+                          : undefined,
+                        totalMarksInput !== ""
+                          ? Number(totalMarksInput)
+                          : undefined
                       )
                         .then((res) => {
                           setQrScanResult(res);
@@ -849,6 +955,18 @@ export default function TeacherDashboard({
                     disabled={qrScanLoading}
                   >
                     {qrScanLoading ? "Verifying..." : "Verify QR & Save Marks"}
+                  </button>
+                  <button
+                    type="button"
+                    className="pt-btn pt-btn-secondary"
+                    onClick={() => {
+                      setQrTokenInput("");
+                      setMarksObtainedInput("");
+                      setTotalMarksInput("");
+                      setQrScanResult(null);
+                    }}
+                  >
+                    Clear
                   </button>
                 </div>
               </div>
@@ -877,10 +995,37 @@ export default function TeacherDashboard({
                 </div>
               </div>
 
+              <div className="pt-card" style={{ marginBottom: 18 }}>
+                <div className="pt-field">
+                  <label>Select Assignment</label>
+                  <select
+                    className="pt-select"
+                    value={selectedAssignmentId ?? ""}
+                    onChange={(e) => {
+                      setSelectedAssignmentId(Number(e.target.value) || null);
+                      setReport(null);
+                    }}
+                  >
+                    {assignments.length === 0 && (
+                      <option value="">No assignments yet</option>
+                    )}
+                    {assignments.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.title} ({a.subject}) — {a.totalRecipients} student(s)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               {reportLoading ? (
                 <div className="pt-card" style={{ textAlign: "center", padding: 40 }}>
                   <RefreshCw size={28} className="pt-spin" />
                   <p style={{ marginTop: 12, color: "#8f9bb4" }}>Loading report...</p>
+                </div>
+              ) : !selectedAssignmentId ? (
+                <div className="pt-card" style={{ textAlign: "center", padding: 40, color: "#8f9bb4" }}>
+                  Select an assignment to view the student report.
                 </div>
               ) : report && (
                 <>
@@ -1479,6 +1624,13 @@ export default function TeacherDashboard({
                     Submitted or Not Submitted. Changes sync immediately.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-primary"
+                  onClick={() => setActive("QR Scan")}
+                >
+                  <QrCode size={16} /> Scan QR & Add Marks
+                </button>
               </div>
 
               <div className="pt-card" style={{ marginBottom: 18 }}>
