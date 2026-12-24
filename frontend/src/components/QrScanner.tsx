@@ -10,6 +10,7 @@ export default function QrScanner({ onDecoded }: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scannerError, setScannerError] = useState("");
   const [scanHint, setScanHint] = useState("");
@@ -50,9 +51,16 @@ export default function QrScanner({ onDecoded }: QrScannerProps) {
     setScannerError("");
     setScanHint("");
 
+    if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+      setScannerError(
+        "Camera scanning requires HTTPS. Open the deployed HTTPS site, or use Upload QR Image and paste the token."
+      );
+      return;
+    }
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setScannerError(
-        "Camera is not available in this browser. Upload a QR screenshot instead."
+        "Camera is not available in this browser. Upload a QR image or take one from another app."
       );
       return;
     }
@@ -64,7 +72,7 @@ export default function QrScanner({ onDecoded }: QrScannerProps) {
       });
 
       const controls = await reader.decodeFromConstraints(
-        { video: { facingMode: { ideal: "environment" } } },
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } },
         videoRef.current || undefined,
         (result) => {
           if (!result) return;
@@ -79,7 +87,7 @@ export default function QrScanner({ onDecoded }: QrScannerProps) {
       console.error("Camera scan failed:", err);
       stopCamera();
       setScannerError(
-        "Unable to access the camera. Allow camera permission, or upload a QR screenshot instead."
+        "Unable to access the camera. Allow Camera permission in browser settings, or upload/take a QR image."
       );
     }
   }
@@ -139,10 +147,28 @@ export default function QrScanner({ onDecoded }: QrScannerProps) {
         >
           <ImageUp size={16} /> Upload QR Image
         </button>
+        <button
+          type="button"
+          className="pt-btn pt-btn-secondary"
+          onClick={() => photoInputRef.current?.click()}
+        >
+          <Camera size={16} /> Take QR Photo
+        </button>
         <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            void handleImageUpload(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
           style={{ display: "none" }}
           onChange={(e) => {
             void handleImageUpload(e.target.files?.[0]);
