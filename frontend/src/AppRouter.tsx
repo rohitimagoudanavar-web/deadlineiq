@@ -31,7 +31,21 @@ function ScanLanding() {
     const token = (params.get("token") || "").trim();
     const assignmentIdRaw = Number(params.get("assignmentId"));
 
-    if (token) {
+    const storedToken = getStoredToken();
+    const storedUser = getStoredUser();
+
+    if (storedUser?.role && storedUser.role !== "teacher") {
+      try {
+        localStorage.removeItem(PENDING_SCAN_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    if (
+      token &&
+      ((!storedToken && !storedUser) || storedUser?.role === "teacher")
+    ) {
       try {
         localStorage.setItem(
           PENDING_SCAN_KEY,
@@ -46,10 +60,14 @@ function ScanLanding() {
       } catch {
         // ignore storage errors
       }
+    } else if (storedUser?.role && storedUser.role !== "teacher") {
+      try {
+        localStorage.removeItem(PENDING_SCAN_KEY);
+      } catch {
+        // ignore storage errors
+      }
     }
 
-    const storedToken = getStoredToken();
-    const storedUser = getStoredUser();
     if (storedToken && storedUser?.role === "teacher") {
       navigate("/teacher", { replace: true });
     } else if (storedToken && storedUser) {
