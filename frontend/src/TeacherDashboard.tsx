@@ -46,6 +46,7 @@ import {
   getInitials,
   getAssignmentReport,
   downloadAssignmentReportPdf,
+  resolveQrToken,
   scanQrCode,
   type AuthUser,
   type NotificationItem,
@@ -73,6 +74,7 @@ interface TeacherAssignment {
   submissionRate: number;
   isOverdue: boolean;
   createdAt: string;
+  totalMarks?: number;
   questionPdfName?: string | null;
   questionPdfSize?: number | null;
 }
@@ -623,7 +625,7 @@ export default function TeacherDashboard({
   const [report, setReport] = useState<any>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
-  function handleQrDecoded(text: string) {
+  async function handleQrDecoded(text: string) {
     const trimmed = String(text || "").trim();
     if (!trimmed) return;
 
@@ -657,13 +659,31 @@ export default function TeacherDashboard({
       const match = assignments.find((a) => a.id === scannedAssignmentId);
       if (match) {
         setSelectedAssignmentId(match.id);
+        setTotalMarksInput(String(match.totalMarks ?? 100));
+        setMarksObtainedInput("");
       } else {
         setError(
-          "This QR belongs to a different assignment. Select the matching assignment above."
+          "This QR belongs to an assignment not available in this teacher account."
         );
       }
+    } else {
+      void resolveQrToken(token)
+        .then((resolved) => {
+          const match = assignments.find((a) => a.id === resolved.assignmentId);
+          if (match) {
+            setSelectedAssignmentId(match.id);
+            setTotalMarksInput(String(resolved.totalMarks || match.totalMarks || 100));
+            setMarksObtainedInput("");
+            showToast(`${resolved.assignmentTitle} selected. Enter marks and save.`);
+          } else {
+            setError("This QR belongs to an assignment unavailable in this account.");
+          }
+        })
+        .catch((err) =>
+          setError(getFriendlyError(err, "Unable to resolve this QR code."))
+        );
     }
-    showToast("QR scanned! Enter marks (optional) and click Verify QR & Save Marks.");
+    showToast("QR scanned! Assignment selected. Enter marks and save.");
   }
 
   // Load report when assignment changes and Report tab is active
@@ -868,9 +888,14 @@ export default function TeacherDashboard({
                   <select
                     className="pt-select"
                     value={selectedAssignmentId ?? ""}
-                    onChange={(e) =>
-                      setSelectedAssignmentId(Number(e.target.value) || null)
-                    }
+                    onChange={(e) => {
+                      const assignmentId = Number(e.target.value) || null;
+                      setSelectedAssignmentId(assignmentId);
+                      const assignment = assignments.find((item) => item.id === assignmentId);
+                      setTotalMarksInput(
+                        assignment ? String(assignment.totalMarks ?? 100) : ""
+                      );
+                    }}
                   >
                     {assignments.length === 0 && (
                       <option value="">No assignments yet</option>

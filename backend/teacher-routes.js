@@ -328,6 +328,9 @@ function mapAssignmentRow(row) {
     isPublished,
     createdBy: row.created_by,
     createdAt: row.created_at,
+    totalMarks: row.total_marks !== null && row.total_marks !== undefined
+      ? Number(row.total_marks)
+      : 100,
     totalRecipients,
     submittedCount,
     pendingCount,
@@ -1387,6 +1390,42 @@ router.get("/assignments/:id/qr-codes", async (req, res) => {
 // --------------------------------------------------
 // SCAN QR CODE - MARK SUBMISSION + MARKS (TEACHER)
 // --------------------------------------------------
+
+router.get("/resolve-qr/:qrToken", async (req, res) => {
+  try {
+    const qrToken = String(req.params.qrToken || "").trim();
+    if (!qrToken) {
+      return res.status(400).json({ success: false, error: "QR token is required." });
+    }
+
+    const match = (
+      await query(
+        `
+          SELECT a.id AS assignment_id, a.title, a.total_marks
+          FROM assignment_recipients ar
+          JOIN assignments a ON a.id = ar.assignment_id
+          WHERE ar.qr_token = $1 AND a.created_by = $2
+          LIMIT 1
+        `,
+        [qrToken, req.user.id]
+      )
+    ).rows[0];
+
+    if (!match) {
+      return res.status(404).json({ success: false, error: "Invalid QR code." });
+    }
+
+    return res.json({
+      success: true,
+      assignmentId: Number(match.assignment_id),
+      assignmentTitle: match.title,
+      totalMarks: match.total_marks !== null ? Number(match.total_marks) : 100,
+    });
+  } catch (error) {
+    console.error("QR resolve failed:", error.message || error);
+    return res.status(500).json({ success: false, error: "Unable to resolve QR code." });
+  }
+});
 
 router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
   try {

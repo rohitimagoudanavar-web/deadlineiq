@@ -240,6 +240,17 @@ export async function scanQrCode(
   });
 }
 
+export async function resolveQrToken(qrToken: string): Promise<{
+  success: boolean;
+  assignmentId: number;
+  assignmentTitle: string;
+  totalMarks: number;
+}> {
+  return apiFetch(
+    `/api/teacher/resolve-qr/${encodeURIComponent(qrToken)}`
+  );
+}
+
 export async function getAssignmentReport(assignmentId: number): Promise<{
   success: boolean;
   assignment: {
