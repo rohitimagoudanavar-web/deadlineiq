@@ -1404,9 +1404,11 @@ router.get("/resolve-qr/:qrToken", async (req, res) => {
     const match = (
       await query(
         `
-          SELECT a.id AS assignment_id, a.title, a.total_marks
+          SELECT a.id AS assignment_id, a.title, a.total_marks,
+                 u.full_name AS student_name, u.usn
           FROM assignment_recipients ar
           JOIN assignments a ON a.id = ar.assignment_id
+          JOIN users u ON u.id = ar.student_id
           WHERE ar.qr_token = $1 AND a.created_by = $2
           LIMIT 1
         `,
@@ -1423,6 +1425,8 @@ router.get("/resolve-qr/:qrToken", async (req, res) => {
       assignmentId: Number(match.assignment_id),
       assignmentTitle: match.title,
       totalMarks: match.total_marks !== null ? Number(match.total_marks) : 100,
+      studentName: match.student_name,
+      usn: match.usn,
     });
   } catch (error) {
     console.error("QR resolve failed:", error.message || error);

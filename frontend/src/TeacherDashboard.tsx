@@ -625,31 +625,17 @@ export default function TeacherDashboard({
   const [qrTokenInput, setQrTokenInput] = useState("");
   const [marksObtainedInput, setMarksObtainedInput] = useState("");
   const [totalMarksInput, setTotalMarksInput] = useState("");
+  const [qrContext, setQrContext] = useState<{
+    assignmentTitle: string;
+    studentName: string;
+    usn: string | null;
+  } | null>(null);
 
   const [report, setReport] = useState<any>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
   async function handleQrDecoded(text: string) {
-    const trimmed = String(text || "").trim();
-    if (!trimmed) return;
-
-    let token = trimmed;
-    let scannedAssignmentId: number | null = null;
-    try {
-      if (/^https?:\/\//i.test(trimmed)) {
-        const url = new URL(trimmed);
-        token = (url.searchParams.get("token") || trimmed).trim();
-        const aid = Number(url.searchParams.get("assignmentId"));
-        if (Number.isFinite(aid) && aid > 0) scannedAssignmentId = aid;
-      } else if (trimmed.includes("token=")) {
-        const params = new URLSearchParams(trimmed.split("?")[1] || trimmed);
-        token = (params.get("token") || trimmed).trim();
-        const aid = Number(params.get("assignmentId"));
-        if (Number.isFinite(aid) && aid > 0) scannedAssignmentId = aid;
-      }
-    } catch {
-      token = trimmed;
-    }
+    const { token } = extractQrTokenAndAssignmentId(text);
 
     if (!token) {
       setError("That QR code did not contain a valid token.");
@@ -658,34 +644,20 @@ export default function TeacherDashboard({
 
     setQrTokenInput(token);
     setQrScanResult(null);
-
-    if (scannedAssignmentId) {
-      const match = assignments.find((a) => a.id === scannedAssignmentId);
-      if (match) {
-        setSelectedAssignmentId(match.id);
-        setTotalMarksInput(String(match.totalMarks ?? 100));
-        setMarksObtainedInput("");
-        showToast(`${match.title} selected. Enter marks and save.`);
-      } else {
-        setError(
-          "This QR belongs to an assignment not available in this teacher account."
-        );
-      }
-    } else {
-      try {
-        const resolved = await resolveQrToken(token);
-        const match = assignments.find((a) => a.id === resolved.assignmentId);
-        if (match) {
-          setSelectedAssignmentId(match.id);
-          setTotalMarksInput(String(resolved.totalMarks || match.totalMarks || 100));
-          setMarksObtainedInput("");
-          showToast(`${resolved.assignmentTitle} selected. Enter marks and save.`);
-        } else {
-          setError("This QR belongs to an assignment unavailable in this account.");
-        }
-      } catch (err) {
-        setError(getFriendlyError(err, "Unable to resolve this QR code."));
-      }
+    setQrContext(null);
+    try {
+      const resolved = await resolveQrToken(token);
+      setSelectedAssignmentId(resolved.assignmentId);
+      setTotalMarksInput(String(resolved.totalMarks));
+      setMarksObtainedInput("");
+      setQrContext({
+        assignmentTitle: resolved.assignmentTitle,
+        studentName: resolved.studentName,
+        usn: resolved.usn,
+      });
+      showToast("QR resolved. Enter marks and save.");
+    } catch (err) {
+      setError(getFriendlyError(err, "Unable to resolve this QR code."));
     }
   }
 
@@ -714,33 +686,6 @@ export default function TeacherDashboard({
       token = trimmed;
     }
     return { token, assignmentId };
-  }
-
-  async function resolveManualQrInput(text: string) {
-    const { token, assignmentId } = extractQrTokenAndAssignmentId(text);
-    if (!token) return;
-
-    if (assignmentId) {
-      const match = assignments.find((a) => a.id === assignmentId);
-      if (match) {
-        setSelectedAssignmentId(match.id);
-        setTotalMarksInput(String(match.totalMarks ?? 100));
-        showToast(`${match.title} selected from QR.`);
-        return;
-      }
-    }
-
-    try {
-      const resolved = await resolveQrToken(token);
-      const match = assignments.find((a) => a.id === resolved.assignmentId);
-      if (match) {
-        setSelectedAssignmentId(match.id);
-        setTotalMarksInput(String(resolved.totalMarks || match.totalMarks || 100));
-        showToast(`${resolved.assignmentTitle} selected. Enter marks and save.`);
-      }
-    } catch (err) {
-      setError(getFriendlyError(err, "Unable to resolve this QR code."));
-    }
   }
 
   // Load report when assignment changes and Report tab is active
@@ -940,81 +885,40 @@ export default function TeacherDashboard({
               </div>
 
               <div className="pt-card" style={{ marginBottom: 20 }}>
-                <div className="pt-field" style={{ marginBottom: 16 }}>
-                  <label>Select Assignment</label>
-                  <select
-                    className="pt-select"
-                    value={selectedAssignmentId ?? ""}
-                    onChange={(e) => {
-                      const assignmentId = Number(e.target.value) || null;
-                      setSelectedAssignmentId(assignmentId);
-                      const assignment = assignments.find((item) => item.id === assignmentId);
-                      setTotalMarksInput(
-                        assignment ? String(assignment.totalMarks ?? 100) : ""
-                      );
-                    }}
-                  >
-                    {assignments.length === 0 && (
-                      <option value="">No assignments yet</option>
-                    )}
-                    {assignments.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.title} ({a.subject}) — {a.totalRecipients} student(s)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <QrScanner onDecoded={handleQrDecoded} />
 
-                <div className="pt-grid-2">
-                  <div className="pt-field">
-                    <label>QR Token (auto-filled after scan)</label>
-                    <input
-                      className="pt-input"
-                      placeholder="Scan QR or paste token here..."
-                      value={qrTokenInput}
-                      onChange={(e) => setQrTokenInput(e.target.value)}
-                      onBlur={() => {
-                        void resolveManualQrInput(qrTokenInput);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void resolveManualQrInput(qrTokenInput);
-                        }
-                      }}
-                    />
+                {qrContext && (
+                  <div className="pt-card" style={{ background: "#10182d", marginBottom: 16 }}>
+                    <div style={{ display: "grid", gap: 8 }}>
+                      <strong style={{ fontSize: 18 }}>{qrContext.assignmentTitle}</strong>
+                      <span>Student: {qrContext.studentName}</span>
+                      <span>USN: {qrContext.usn || "—"}</span>
+                      <span>Total Marks: {totalMarksInput || "—"}</span>
+                    </div>
                   </div>
-                  <div className="pt-field">
+                )}
+
+                {qrContext && (
+                  <div className="pt-field" style={{ maxWidth: 260 }}>
                     <label>Marks Obtained</label>
                     <input
                       className="pt-input"
                       type="number"
                       min={0}
-                      placeholder="e.g. 85"
+                      max={Number(totalMarksInput) || undefined}
+                      placeholder={`Out of ${totalMarksInput || "—"}`}
                       value={marksObtainedInput}
                       onChange={(e) => setMarksObtainedInput(e.target.value)}
                     />
                   </div>
-                  <div className="pt-field">
-                    <label>Total Marks</label>
-                    <input
-                      className="pt-input"
-                      type="number"
-                      min={1}
-                      placeholder="e.g. 100 (defaults to 100)"
-                      value={totalMarksInput}
-                      readOnly
-                    />
-                  </div>
-                </div>
+                )}
                 <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
                   <button
                     className="pt-btn pt-btn-primary"
+                    disabled={qrScanLoading || !qrContext}
                     onClick={() => {
                       if (!selectedAssignmentId) {
-                        setError("Please select an assignment first.");
+                        setError("Scan or enter a student's QR first.");
                         return;
                       }
                       const token = qrTokenInput.trim();
@@ -1039,12 +943,12 @@ export default function TeacherDashboard({
                           setQrTokenInput("");
                           setMarksObtainedInput("");
                           setTotalMarksInput("");
+                          setQrContext(null);
                           loadAll();
                         })
                         .catch((err) => setError(getFriendlyError(err, "QR scan failed.")))
                         .finally(() => setQrScanLoading(false));
                     }}
-                    disabled={qrScanLoading}
                   >
                     {qrScanLoading ? "Verifying..." : "Verify QR & Save Marks"}
                   </button>
@@ -1055,6 +959,7 @@ export default function TeacherDashboard({
                       setQrTokenInput("");
                       setMarksObtainedInput("");
                       setTotalMarksInput("");
+                      setQrContext(null);
                       setQrScanResult(null);
                     }}
                   >

@@ -245,6 +245,8 @@ export async function resolveQrToken(qrToken: string): Promise<{
   assignmentId: number;
   assignmentTitle: string;
   totalMarks: number;
+  studentName: string;
+  usn: string | null;
 }> {
   return apiFetch(
     `/api/teacher/resolve-qr/${encodeURIComponent(qrToken)}`
