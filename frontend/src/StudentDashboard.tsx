@@ -77,6 +77,7 @@ interface StudentAssignment {
   markedAt: string | null;
   createdAt: string;
   questionPdfName?: string | null;
+  qrToken?: string | null;
 }
 
 interface StudentDashboardProps {
@@ -144,7 +145,6 @@ export default function StudentDashboard({
 
   const [qrCodeData, setQrCodeData] = useState<QrCodeData | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
-  const [selectedAssignmentQrLoading, setSelectedAssignmentQrLoading] = useState(false);
 
   // Calendar state
   const [currentDate, setCurrentDate] = useState(new Date());

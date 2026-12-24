@@ -110,6 +110,8 @@ type NavTab =
   | "Students"
   | "Analytics"
   | "Notifications"
+  | "QR Scan"
+  | "Report"
   | "Profile"
   | "Settings";
 
@@ -921,12 +923,12 @@ export default function TeacherDashboard({
                         <tbody>
                           {report.report.length === 0 ? (
                             <tr>
-                              <td colSpan="9" style={{ textAlign: "center", color: "#8f9bb4", padding: 20 }}>
+                              <td colSpan={9} style={{ textAlign: "center", color: "#8f9bb4", padding: 20 }}>
                                 No students assigned to this assignment yet.
                               </td>
                             </tr>
                           ) : (
-                            report.report.map((r, idx) => (
+                            report.report.map((r: any, idx: number) => (
                               <tr key={r.studentId}>
                                 <td>{idx + 1}</td>
                                 <td>
