@@ -145,7 +145,6 @@ export default function StudentDashboard({
 
   const [qrCodeData, setQrCodeData] = useState<QrCodeData | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
-  const [selectedAssignmentQrLoading, setSelectedAssignmentQrLoading] = useState(false);
 
   // Calendar state
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -1358,14 +1357,12 @@ export default function StudentDashboard({
                 className="pt-btn pt-btn-secondary"
                 style={{ marginBottom: 14 }}
                 onClick={() => {
-                  setSelectedAssignmentQrLoading(true);
                   getStudentAssignmentQr(selectedAssignment.id)
                     .then((data) => {
                       setQrCodeData(data);
                       setShowQrModal(true);
                     })
                     .catch((err) => setError(getFriendlyError(err, "Unable to load QR code.")))
-                    .finally(() => setSelectedAssignmentQrLoading(false));
                 }}
               >
                 <QrCode size={16} /> Show My QR Code
