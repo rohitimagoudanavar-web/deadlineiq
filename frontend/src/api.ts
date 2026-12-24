@@ -244,6 +244,7 @@ export async function resolveQrToken(qrToken: string): Promise<{
   success: boolean;
   assignmentId: number;
   assignmentTitle: string;
+  assignmentNumber: string;
   totalMarks: number;
   studentName: string;
   usn: string | null;

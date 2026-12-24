@@ -627,6 +627,7 @@ export default function TeacherDashboard({
   const [totalMarksInput, setTotalMarksInput] = useState("");
   const [qrContext, setQrContext] = useState<{
     assignmentTitle: string;
+    assignmentNumber: string;
     studentName: string;
     usn: string | null;
   } | null>(null);
@@ -652,6 +653,7 @@ export default function TeacherDashboard({
       setMarksObtainedInput("");
       setQrContext({
         assignmentTitle: resolved.assignmentTitle,
+        assignmentNumber: resolved.assignmentNumber,
         studentName: resolved.studentName,
         usn: resolved.usn,
       });
@@ -890,7 +892,9 @@ export default function TeacherDashboard({
                 {qrContext && (
                   <div className="pt-card" style={{ background: "#10182d", marginBottom: 16 }}>
                     <div style={{ display: "grid", gap: 8 }}>
-                      <strong style={{ fontSize: 18 }}>{qrContext.assignmentTitle}</strong>
+                      <strong style={{ fontSize: 18 }}>
+                        Assignment {qrContext.assignmentNumber}: {qrContext.assignmentTitle}
+                      </strong>
                       <span>Student: {qrContext.studentName}</span>
                       <span>USN: {qrContext.usn || "—"}</span>
                       <span>Total Marks: {totalMarksInput || "—"}</span>

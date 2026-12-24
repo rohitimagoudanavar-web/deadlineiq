@@ -18,6 +18,13 @@ import {
 
 const router = express.Router();
 
+function getAssignmentDisplayNumber(title, fallbackId) {
+  const match = String(title || "").match(
+    /\b(?:assignment|assignement)\s*(?:[-#:no.]*\s*)?(\d+)\b/i
+  );
+  return match ? match[1] : String(fallbackId);
+}
+
 // Every teacher route requires a valid JWT AND role === 'teacher'.
 router.use(authenticateToken, authorizeRoles("teacher"));
 
@@ -1424,6 +1431,10 @@ router.get("/resolve-qr/:qrToken", async (req, res) => {
       success: true,
       assignmentId: Number(match.assignment_id),
       assignmentTitle: match.title,
+      assignmentNumber: getAssignmentDisplayNumber(
+        match.title,
+        Number(match.assignment_id)
+      ),
       totalMarks: match.total_marks !== null ? Number(match.total_marks) : 100,
       studentName: match.student_name,
       usn: match.usn,
