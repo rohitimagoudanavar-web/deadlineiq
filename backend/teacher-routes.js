@@ -72,6 +72,7 @@ const createAssignmentSchema = z.object({
     .regex(/^\d{2}:\d{2}$/, "Deadline time must be HH:MM.")
     .optional()
     .default("23:59"),
+  totalMarks: z.coerce.number().int().positive().optional().default(100),
   targetType: z.enum(["branch_semester", "usn_list"]),
   targetBranch: z.string().trim().optional().nullable(),
   targetSemester: z.coerce.number().int().min(1).max(8).optional().nullable(),
@@ -596,6 +597,7 @@ router.post("/assignments", async (req, res) => {
       priority,
       deadline,
       deadlineTime,
+      totalMarks,
       targetType,
       targetBranch,
       targetSemester,
@@ -644,9 +646,9 @@ router.post("/assignments", async (req, res) => {
         `
           INSERT INTO assignments (
             title, subject, instructions, priority, deadline, deadline_time,
-            target_type, target_branch, target_semester, is_published, created_by
+            target_type, target_branch, target_semester, is_published, created_by, total_marks
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
           RETURNING id
         `,
         [
@@ -661,6 +663,7 @@ router.post("/assignments", async (req, res) => {
           finalSemester,
           isPublished === true,
           req.user.id,
+          totalMarks,
         ]
       );
 

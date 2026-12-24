@@ -140,6 +140,7 @@ export default function TeacherDashboard({
   const [instructions, setInstructions] = useState("");
   const [priority, setPriority] = useState<"Low" | "Medium" | "High">("Medium");
   const [deadline, setDeadline] = useState("");
+  const [createTotalMarks, setCreateTotalMarks] = useState("100");
   const [targetType, setTargetType] = useState<"branch_semester" | "usn_list">(
     "branch_semester"
   );
@@ -398,6 +399,7 @@ export default function TeacherDashboard({
               instructions: instructions.trim(),
               priority,
               deadline,
+              totalMarks: Number(createTotalMarks) || 100,
               targetType,
               targetBranch,
               targetSemester: Number(targetSemester),
@@ -408,6 +410,7 @@ export default function TeacherDashboard({
               instructions: instructions.trim(),
               priority,
               deadline,
+              totalMarks: Number(createTotalMarks) || 100,
               targetType,
               usnList: usnValidation!.validStudents
                 .map((s) => s.usn)
@@ -438,6 +441,7 @@ export default function TeacherDashboard({
       setSubject("");
       setInstructions("");
       setDeadline("");
+      setCreateTotalMarks("100");
       setPriority("Medium");
       setQuestionPdf(null);
       setBranchPreview(null);
@@ -1278,6 +1282,18 @@ export default function TeacherDashboard({
                       className="pt-input"
                       value={deadline}
                       onChange={(e) => setDeadline(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="pt-field">
+                    <label htmlFor="t-total-marks">Total Marks</label>
+                    <input
+                      id="t-total-marks"
+                      type="number"
+                      min={1}
+                      className="pt-input"
+                      value={createTotalMarks}
+                      onChange={(e) => setCreateTotalMarks(e.target.value)}
                       required
                     />
                   </div>
