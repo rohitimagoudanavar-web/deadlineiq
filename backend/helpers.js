@@ -1,5 +1,6 @@
 
 import crypto from "node:crypto";
+import QRCode from "qrcode";
 import { query } from "./postgres-connection.js";
 
 // --------------------------------------------------
@@ -228,6 +229,22 @@ export async function recordAuditHistory(
       changedBy,
     ]
   );
+}
+
+// --------------------------------------------------
+// QR CODE HELPERS
+// --------------------------------------------------
+
+export function generateQRToken() {
+  return crypto.randomBytes(16).toString("hex");
+}
+
+export async function generateQRDataURL(text) {
+  return await QRCode.toDataURL(text, {
+    width: 300,
+    margin: 2,
+    color: { dark: "#000000", light: "#ffffff" },
+  });
 }
 
 // --------------------------------------------------

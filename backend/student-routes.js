@@ -12,6 +12,7 @@ import {
   isDeadlineOverdue,
   normalizeDeadlineDate,
   normalizeDeadlineTime,
+  generateQRDataURL,
 } from "./helpers.js";
 
 const router = express.Router();
@@ -362,6 +363,44 @@ router.patch("/notifications/read-all", async (req, res) => {
     req.user.id,
   ]);
   return res.json({ success: true });
+});
+
+// --------------------------------------------------
+// GET QR CODE FOR CURRENT STUDENT'S ASSIGNMENT
+// --------------------------------------------------
+
+router.get("/assignments/:id/qr", async (req, res) => {
+  try {
+    const assignmentId = Number(req.params.id);
+    const recipient = (
+      await query(
+        `
+          SELECT ar.qr_token
+          FROM assignment_recipients ar
+          JOIN assignments a ON a.id = ar.assignment_id
+          WHERE ar.student_id = $1 AND ar.assignment_id = $2 AND a.is_published = true
+        `,
+        [req.user.id, assignmentId]
+      )
+    ).rows[0];
+
+    if (!recipient || !recipient.qr_token) {
+      return res.status(404).json({ success: false, error: "QR code not found for this assignment." });
+    }
+
+    const qrDataURL = await generateQRDataURL(
+      `${process.env.FRONTEND_URL || "http://localhost:5173"}/scan?token=${recipient.qr_token}&assignmentId=${assignmentId}`
+    );
+
+    return res.json({
+      success: true,
+      qrDataUrl: qrDataURL,
+      qrToken: recipient.qr_token,
+    });
+  } catch (error) {
+    console.error("Student QR fetch failed:", error.message || error);
+    return res.status(500).json({ success: false, error: "Unable to load QR code." });
+  }
 });
 
 export default router;

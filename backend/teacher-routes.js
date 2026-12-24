@@ -13,6 +13,7 @@ import {
   normalizeDeadlineTime,
   recordAuditHistory,
   serializeUser,
+  generateQRToken,
 } from "./helpers.js";
 
 const router = express.Router();
@@ -665,14 +666,15 @@ router.post("/assignments", async (req, res) => {
       // Save recipient list now (for both published and draft preview)
       const insertRecipient = `
         INSERT INTO assignment_recipients (
-          assignment_id, student_id, status
+          assignment_id, student_id, status, qr_token
         )
-        VALUES ($1, $2, 'Not Submitted')
+        VALUES ($1, $2, 'Not Submitted', $3)
         ON CONFLICT (assignment_id, student_id) DO NOTHING
       `;
 
       for (const student of recipientStudents) {
-        await client.query(insertRecipient, [id, student.id]);
+        const qrToken = generateQRToken();
+        await client.query(insertRecipient, [id, student.id, qrToken]);
       }
 
       return id;
@@ -1325,6 +1327,145 @@ router.patch("/notifications/read-all", async (req, res) => {
     req.user.id,
   ]);
   return res.json({ success: true });
+});
+
+// --------------------------------------------------
+// GET QR CODES FOR ALL RECIPIENTS OF AN ASSIGNMENT (TEACHER)
+// --------------------------------------------------
+
+router.get("/assignments/:id/qr-codes", async (req, res) => {
+  try {
+    const assignmentId = Number(req.params.id);
+    const assignment = (
+      await query(
+        "SELECT id FROM assignments WHERE id = $1 AND created_by = $2",
+        [assignmentId, req.user.id]
+      )
+    ).rows[0];
+
+    if (!assignment) {
+      return res.status(404).json({ success: false, error: "Assignment not found." });
+    }
+
+    const recipients = (
+      await query(
+        `
+          SELECT
+            ar.student_id,
+            ar.qr_token,
+            ar.qr_scanned,
+            ar.qr_scanned_at,
+            u.full_name,
+            u.usn
+          FROM assignment_recipients ar
+          JOIN users u ON u.id = ar.student_id
+          WHERE ar.assignment_id = $1
+          ORDER BY u.usn ASC
+        `,
+        [assignmentId]
+      )
+    ).rows;
+
+    return res.json({
+      success: true,
+      assignmentId,
+      recipients: recipients.map((r) => ({
+        studentId: r.student_id,
+        fullName: r.full_name,
+        usn: r.usn,
+        qrToken: r.qr_token,
+        qrScanned: r.qr_scanned === true,
+        qrScannedAt: r.qr_scanned_at,
+      })),
+    });
+  } catch (error) {
+    console.error("QR codes fetch failed:", error.message || error);
+    return res.status(500).json({ success: false, error: "Unable to load QR codes." });
+  }
+});
+
+// --------------------------------------------------
+// SCAN QR CODE - MARK SUBMISSION (TEACHER)
+// --------------------------------------------------
+
+router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
+  try {
+    const assignmentId = Number(req.params.assignmentId);
+    const { qrToken } = req.body;
+
+    if (!qrToken) {
+      return res.status(400).json({ success: false, error: "QR token is required." });
+    }
+
+    const assignment = (
+      await query(
+        "SELECT id, title FROM assignments WHERE id = $1 AND created_by = $2",
+        [assignmentId, req.user.id]
+      )
+    ).rows[0];
+
+    if (!assignment) {
+      return res.status(404).json({ success: false, error: "Assignment not found." });
+    }
+
+    const recipient = (
+      await query(
+        `
+          SELECT ar.student_id, ar.status, u.full_name, u.usn
+          FROM assignment_recipients ar
+          JOIN users u ON u.id = ar.student_id
+          WHERE ar.assignment_id = $1 AND ar.qr_token = $2
+        `,
+        [assignmentId, qrToken]
+      )
+    ).rows[0];
+
+    if (!recipient) {
+      return res.status(404).json({ success: false, error: "Invalid QR code." });
+    }
+
+    if (recipient.status === "Submitted") {
+      return res.json({
+        success: true,
+        message: `${recipient.full_name} is already marked as Submitted.`,
+        alreadySubmitted: true,
+        student: { studentId: recipient.student_id, fullName: recipient.full_name, usn: recipient.usn },
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+
+    await withTransaction(async (client) => {
+      await client.query(
+        `
+          UPDATE assignment_recipients
+          SET status = $1, marked_by = $2, marked_at = $3, qr_scanned = true, qr_scanned_at = $3
+          WHERE assignment_id = $4 AND student_id = $5
+        `,
+        ["Submitted", req.user.id, nowIso, assignmentId, recipient.student_id]
+      );
+
+      await client.query(
+        `
+          INSERT INTO submission_audit_history (
+            assignment_id, student_id, previous_status, new_status, changed_by, changed_at
+          )
+          VALUES ($1, $2, $3, $4, $5, $6)
+        `,
+        [assignmentId, recipient.student_id, recipient.status, "Submitted", req.user.id, nowIso]
+      );
+    });
+
+    return res.json({
+      success: true,
+      message: `${recipient.full_name} marked as Submitted via QR scan.`,
+      student: { studentId: recipient.student_id, fullName: recipient.full_name, usn: recipient.usn },
+      markedAt: nowIso,
+    });
+  } catch (error) {
+    console.error("QR scan failed:", error.message || error);
+    return res.status(500).json({ success: false, error: "Unable to process QR scan." });
+  }
 });
 
 export default router;
