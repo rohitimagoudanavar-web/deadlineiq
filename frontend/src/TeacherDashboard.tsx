@@ -198,12 +198,12 @@ export default function TeacherDashboard({
       };
       if (pending?.token) {
         setActive("QR Scan");
-        setQrTokenInput(String(pending.token));
-        if (pending.assignmentId) {
-          setSelectedAssignmentId(Number(pending.assignmentId));
-        }
-        showToast(
-          "Scanned QR loaded. Enter marks and click Verify QR & Save Marks."
+        void handleQrDecoded(
+          `/scan?token=${encodeURIComponent(String(pending.token))}${
+            pending.assignmentId
+              ? `&assignmentId=${pending.assignmentId}`
+              : ""
+          }`
         );
       }
     } catch {
