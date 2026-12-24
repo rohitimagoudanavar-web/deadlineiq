@@ -20,6 +20,20 @@ export interface NotificationItem {
   createdAt: string;
 }
 
+export interface QrCodeData {
+  qrDataUrl: string;
+  qrToken: string;
+}
+
+export interface QrRecipient {
+  studentId: number;
+  fullName: string;
+  usn: string | null;
+  qrToken: string;
+  qrScanned: boolean;
+  qrScannedAt: string | null;
+}
+
 export const BRANCH_OPTIONS = [
   "CSE",
   "ISE",
@@ -195,4 +209,69 @@ export function getIndiaTimeContext() {
   });
 
   return { today, currentDateTime };
+}
+
+export async function getStudentAssignmentQr(assignmentId: number): Promise<QrCodeData> {
+  return apiFetch<QrCodeData>(`/api/student/assignments/${assignmentId}/qr`);
+}
+
+export async function getAssignmentQrCodes(assignmentId: number): Promise<{
+  assignmentId: number;
+  recipients: QrRecipient[];
+}> {
+  return apiFetch(`/api/teacher/assignments/${assignmentId}/qr-codes`);
+}
+
+export async function scanQrCode(
+  assignmentId: number,
+  qrToken: string,
+  marksObtained?: number,
+  totalMarks?: number
+): Promise<{
+  success: boolean;
+  message: string;
+  student: { studentId: number; fullName: string; usn: string | null };
+  marks?: { obtained: number | null; total: number | null; percentage: number | null };
+  markedAt: string;
+}> {
+  return apiFetch(`/api/teacher/assignments/${assignmentId}/scan-qr`, {
+    method: "POST",
+    body: JSON.stringify({ qrToken, marksObtained, totalMarks }),
+  });
+}
+
+export async function getAssignmentReport(assignmentId: number): Promise<{
+  success: boolean;
+  assignment: {
+    id: number;
+    title: string;
+    subject: string;
+    deadline: string;
+    deadlineTime: string | null;
+    totalMarks: number | null;
+  };
+  summary: {
+    totalStudents: number;
+    submittedCount: number;
+    scannedCount: number;
+    marksEnteredCount: number;
+    pendingCount: number;
+    classAverage: number | null;
+  };
+  report: Array<{
+    studentId: number;
+    fullName: string;
+    usn: string | null;
+    branch: string | null;
+    semester: number | null;
+    status: string;
+    qrScanned: boolean;
+    qrScannedAt: string | null;
+    marksObtained: number | null;
+    totalMarks: number | null;
+    percentage: number | null;
+    submittedAt: string | null;
+  }>;
+}> {
+  return apiFetch(`/api/teacher/assignments/${assignmentId}/report`);
 }

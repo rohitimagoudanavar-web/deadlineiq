@@ -37,6 +37,7 @@ import {
   Zap,
   Eye,
   GraduationCap,
+  QrCode,
 } from "lucide-react";
 import {
   API_URL,
@@ -47,8 +48,10 @@ import {
   getFriendlyError,
   getIndiaTimeContext,
   getInitials,
+  getStudentAssignmentQr,
   type AuthUser,
   type NotificationItem,
+  type QrCodeData,
 } from "./api";
 import ProfileSection from "./components/ProfileSection";
 import NotificationsPanel from "./components/NotificationsPanel";
@@ -138,6 +141,10 @@ export default function StudentDashboard({
   >("All");
   const [selectedAssignment, setSelectedAssignment] =
     useState<StudentAssignment | null>(null);
+
+  const [qrCodeData, setQrCodeData] = useState<QrCodeData | null>(null);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [selectedAssignmentQrLoading, setSelectedAssignmentQrLoading] = useState(false);
 
   // Calendar state
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -1344,6 +1351,26 @@ export default function StudentDashboard({
               </button>
             )}
 
+            {selectedAssignment.qrToken && (
+              <button
+                type="button"
+                className="pt-btn pt-btn-secondary"
+                style={{ marginBottom: 14 }}
+                onClick={() => {
+                  setSelectedAssignmentQrLoading(true);
+                  getStudentAssignmentQr(selectedAssignment.id)
+                    .then((data) => {
+                      setQrCodeData(data);
+                      setShowQrModal(true);
+                    })
+                    .catch((err) => setError(getFriendlyError(err, "Unable to load QR code.")))
+                    .finally(() => setSelectedAssignmentQrLoading(false));
+                }}
+              >
+                <QrCode size={16} /> Show My QR Code
+              </button>
+            )}
+
             {selectedAssignment.markedByName && (
               <div className="pt-alert info" style={{ marginBottom: 0 }}>
                 <CheckCircle2 size={16} /> Marked as{" "}
@@ -1358,6 +1385,38 @@ export default function StudentDashboard({
                 className="pt-btn pt-btn-secondary"
                 onClick={() => setSelectedAssignment(null)}
               >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showQrModal && qrCodeData && (
+        <div
+          className="pt-modal-backdrop"
+          onClick={() => setShowQrModal(false)}
+        >
+          <div className="pt-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pt-card-head" style={{ marginBottom: 14 }}>
+              <div>
+                <span className="cv-kicker">YOUR QR CODE</span>
+                <h2>{selectedAssignment?.title}</h2>
+                <p>Show this QR to your teacher for submission.</p>
+              </div>
+              <button
+                onClick={() => setShowQrModal(false)}
+                style={{ background: "transparent", border: 0, color: "#9aa5be", cursor: "pointer" }}
+              >
+                <X />
+              </button>
+            </div>
+            <div style={{ textAlign: "center", padding: 20 }}>
+              <img src={qrCodeData.qrDataUrl} alt="QR Code" style={{ width: 200, height: 200 }} />
+              <p style={{ marginTop: 12, color: "#8f9bb4", wordBreak: "break-all" }}>Token: {qrCodeData.qrToken}</p>
+            </div>
+            <div className="pt-modal-actions">
+              <button className="pt-btn pt-btn-secondary" onClick={() => setShowQrModal(false)}>
                 Close
               </button>
             </div>

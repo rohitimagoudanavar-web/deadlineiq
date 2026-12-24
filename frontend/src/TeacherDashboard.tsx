@@ -34,6 +34,7 @@ import {
   Send,
   BookOpen,
   Clock3,
+  QrCode,
 } from "lucide-react";
 import {
   BRANCH_OPTIONS,
@@ -43,6 +44,8 @@ import {
   formatShortDate,
   getFriendlyError,
   getInitials,
+  getAssignmentReport,
+  scanQrCode,
   type AuthUser,
   type NotificationItem,
 } from "./api";
@@ -577,6 +580,35 @@ export default function TeacherDashboard({
     });
   }, [students, stuBranch, stuSem, stuSearch]);
 
+  const [qrScanResult, setQrScanResult] = useState<{
+    success: boolean;
+    message: string;
+    student: { studentId: number; fullName: string; usn: string | null };
+  } | null>(null);
+  const [qrScanLoading, setQrScanLoading] = useState(false);
+  const [qrTokenInput, setQrTokenInput] = useState("");
+  const [marksObtainedInput, setMarksObtainedInput] = useState("");
+  const [totalMarksInput, setTotalMarksInput] = useState("");
+
+  const [report, setReport] = useState<any>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  // Load report when assignment changes and Report tab is active
+  useEffect(() => {
+    if (active === "Report" && selectedAssignmentId) {
+      setReportLoading(true);
+      getAssignmentReport(selectedAssignmentId)
+        .then((data) => {
+          setReport(data);
+        })
+        .catch((err) => {
+          console.error("Report load failed:", err.message || err);
+          setReport(null);
+        })
+        .finally(() => setReportLoading(false));
+    }
+  }, [selectedAssignmentId, active, getAssignmentReport]);
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const navItems: { name: NavTab; icon: typeof LayoutDashboard; badge?: number }[] = [
@@ -587,6 +619,8 @@ export default function TeacherDashboard({
     { name: "Students", icon: Users },
     { name: "Analytics", icon: ChartNoAxesCombined },
     { name: "Notifications", icon: Bell, badge: unreadCount },
+    { name: "QR Scan", icon: QrCode },
+    { name: "Report", icon: ChartNoAxesCombined },
     { name: "Profile", icon: User },
     { name: "Settings", icon: Settings },
   ];
@@ -745,6 +779,223 @@ export default function TeacherDashboard({
               onMarkRead={markNotificationRead}
               onMarkAllRead={markAllNotificationsRead}
             />
+          ) : active === "QR Scan" ? (
+            <section className="as-page">
+              <div className="as-heading">
+                <div>
+                  <div className="cv-kicker"><QrCode size={14} /> QR SUBMISSION SCANNER</div>
+                  <h1>Scan <span>Student QR.</span></h1>
+                  <p>Scan the student's QR code or enter the token manually to verify submission and add marks.</p>
+                </div>
+              </div>
+
+              <div className="pt-card" style={{ marginBottom: 20 }}>
+                <div className="pt-grid-2">
+                  <div className="pt-field">
+                    <label>QR Token</label>
+                    <input
+                      className="pt-input"
+                      placeholder="Paste QR token here..."
+                      value={qrTokenInput}
+                      onChange={(e) => setQrTokenInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="pt-field">
+                    <label>Marks Obtained</label>
+                    <input
+                      className="pt-input"
+                      type="number"
+                      placeholder="e.g. 85"
+                      value={marksObtainedInput}
+                      onChange={(e) => setMarksObtainedInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="pt-field">
+                    <label>Total Marks</label>
+                    <input
+                      className="pt-input"
+                      type="number"
+                      placeholder="e.g. 100"
+                      value={totalMarksInput}
+                      onChange={(e) => setTotalMarksInput(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+                  <button
+                    className="pt-btn pt-btn-primary"
+                    onClick={() => {
+                      if (!selectedAssignmentId || !qrTokenInput) return;
+                      setQrScanLoading(true);
+                      scanQrCode(
+                        selectedAssignmentId,
+                        qrTokenInput,
+                        marksObtainedInput ? Number(marksObtainedInput) : undefined,
+                        totalMarksInput ? Number(totalMarksInput) : undefined
+                      )
+                        .then((res) => {
+                          setQrScanResult(res);
+                          setQrTokenInput("");
+                          setMarksObtainedInput("");
+                          setTotalMarksInput("");
+                          loadAll();
+                        })
+                        .catch((err) => setError(getFriendlyError(err, "QR scan failed.")))
+                        .finally(() => setQrScanLoading(false));
+                    }}
+                    disabled={qrScanLoading}
+                  >
+                    {qrScanLoading ? "Verifying..." : "Verify QR & Save Marks"}
+                  </button>
+                </div>
+              </div>
+
+              {qrScanResult && (
+                <div className={`pt-alert ${qrScanResult.success ? "success" : "error"}`}>
+                  <CheckCircle2 size={16} /> {qrScanResult.message}
+                  {qrScanResult.marks && qrScanResult.marks.obtained !== null && (
+                    <br />
+                    <strong>Marks:</strong> {qrScanResult.marks.obtained}/{qrScanResult.marks.total} ({qrScanResult.marks.percentage}%)
+                  )}
+                  <br />
+                  <strong>Student:</strong> {qrScanResult.student.fullName} ({qrScanResult.student.usn})
+                </div>
+              )}
+            </section>
+          ) : active === "Report" ? (
+            <section className="as-page">
+              <div className="as-heading">
+                <div>
+                  <div className="cv-kicker"><ChartNoAxesCombined size={14} /> ASSIGNMENT REPORT</div>
+                  <h1>All <span>Student Report.</span></h1>
+                  <p>View every student's submission status, marks, and dates for the selected assignment.</p>
+                </div>
+              </div>
+
+              {reportLoading ? (
+                <div className="pt-card" style={{ textAlign: "center", padding: 40 }}>
+                  <RefreshCw size={28} className="pt-spin" />
+                  <p style={{ marginTop: 12, color: "#8f9bb4" }}>Loading report...</p>
+                </div>
+              ) : report && (
+                <>
+                  <div className="pt-grid-4" style={{ marginBottom: 20 }}>
+                    <div className="pt-stat">
+                      <div className="pt-stat-top">Total Students</div>
+                      <strong>{report.summary.totalStudents}</strong>
+                    </div>
+                    <div className="pt-stat">
+                      <div className="pt-stat-top">Submitted</div>
+                      <strong style={{ color: "#34d399" }}>{report.summary.submittedCount}</strong>
+                    </div>
+                    <div className="pt-stat">
+                      <div className="pt-stat-top">Marks Entered</div>
+                      <strong style={{ color: "#6ee7b7" }}>{report.summary.marksEnteredCount}</strong>
+                    </div>
+                    <div className="pt-stat">
+                      <div className="pt-stat-top">Class Average</div>
+                      <strong style={{ color: "#fbbf24" }}>
+                        {report.summary.classAverage !== null ? report.summary.classAverage + "%" : "—"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="pt-card">
+                    <div className="pt-table-wrap">
+                      <table className="pt-table">
+                        <thead>
+                          <tr>
+                            <th>#</th>
+                            <th>Student</th>
+                            <th>USN</th>
+                            <th>Branch / Sem</th>
+                            <th>Status</th>
+                            <th>QR Scanned</th>
+                            <th>Marks</th>
+                            <th>Percentage</th>
+                            <th>Submitted At</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.report.length === 0 ? (
+                            <tr>
+                              <td colSpan="9" style={{ textAlign: "center", color: "#8f9bb4", padding: 20 }}>
+                                No students assigned to this assignment yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            report.report.map((r, idx) => (
+                              <tr key={r.studentId}>
+                                <td>{idx + 1}</td>
+                                <td>
+                                  <strong>{r.fullName}</strong>
+                                </td>
+                                <td>{r.usn || "—"}</td>
+                                <td>{r.branch || "—"} / Sem {r.semester || "—"}</td>
+                                <td>
+                                  <span
+                                    className={`pt-status-pill ${r.status === "Submitted" ? "submitted" : "not-submitted"}`}
+                                    style={{ textTransform: "lowercase" }}
+                                  >{r.status}</span
+                                  >
+                                </td>
+                                <td>
+                                  {r.qrScanned ? (
+                                    <span className="pt-status-pill submitted">Yes</span>
+                                  ) : (
+                                    <span className="pt-status-pill not-submitted">No</span>
+                                  )}
+                                </td>
+                                <td>
+                                  {r.marksObtained !== null
+                                    ? `${r.marksObtained}/${r.totalMarks || 100}`
+                                    : "—"}
+                                </td>
+                                <td>
+                                  {r.percentage !== null ? r.percentage + "%" : "—"}
+                                </td>
+                                <td>
+                                  {r.submittedAt ? (
+                                    <small>{new Date(r.submittedAt).toLocaleString("en-IN", {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}</small>
+                                  ) : (
+                                    <span style={{ color: "#8f9bb4" }}>—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 20, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <button
+                      className="pt-btn pt-btn-secondary"
+                      onClick={() => {
+                        setReportLoading(true);
+                        getAssignmentReport(selectedAssignmentId || 0)
+                          .then((data) => {
+                            setReport(data);
+                          })
+                          .finally(() => setReportLoading(false));
+                      }}
+                    >
+                      <RefreshCw size={16} /> Refresh Report
+                    </button>
+                    <small style={{ color: "#8f9bb4" }}>
+                      Pending: {report.summary.pendingCount} student(s)
+                    </small>
+                  </div>
+                </>
+              )}
+            </section>
           ) : active === "Create Assignment" ? (
             <section className="as-page">
               <div className="as-heading">
