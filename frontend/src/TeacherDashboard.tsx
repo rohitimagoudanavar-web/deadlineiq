@@ -854,8 +854,10 @@ export default function TeacherDashboard({
                 <div className={`pt-alert ${qrScanResult.success ? "success" : "error"}`}>
                   <CheckCircle2 size={16} /> {qrScanResult.message}
                   {qrScanResult.marks && qrScanResult.marks.obtained !== null && (
-                    <br />
-                    <strong>Marks:</strong> {qrScanResult.marks.obtained}/{qrScanResult.marks.total} ({qrScanResult.marks.percentage}%)
+                    <>
+                      <br />
+                      <strong>Marks:</strong> {qrScanResult.marks.obtained}/{qrScanResult.marks.total} ({qrScanResult.marks.percentage}%)
+                    </>
                   )}
                   <br />
                   <strong>Student:</strong> {qrScanResult.student.fullName} ({qrScanResult.student.usn})
