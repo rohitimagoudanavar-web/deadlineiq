@@ -53,6 +53,7 @@ const expectedColumns = {
     "question_pdf_mime",
     "question_pdf_size",
     "question_pdf_data",
+    "total_marks",
   ],
   assignment_recipients: [
     "id",
@@ -62,6 +63,11 @@ const expectedColumns = {
     "marked_by",
     "marked_at",
     "created_at",
+    "qr_token",
+    "qr_scanned",
+    "qr_scanned_at",
+    "marks_obtained",
+    "total_marks",
   ],
   notifications: [
     "id",

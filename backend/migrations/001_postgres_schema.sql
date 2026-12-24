@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS assignments (
   question_pdf_mime TEXT,
   question_pdf_size INTEGER,
   question_pdf_data BYTEA,
+  total_marks INTEGER DEFAULT 100,
   CHECK (target_semester IS NULL OR (target_semester BETWEEN 1 AND 8))
 );
 
@@ -48,6 +49,11 @@ CREATE TABLE IF NOT EXISTS assignment_recipients (
   marked_by INTEGER REFERENCES users(id),
   marked_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  qr_token TEXT,
+  qr_scanned BOOLEAN DEFAULT FALSE,
+  qr_scanned_at TIMESTAMPTZ,
+  marks_obtained INTEGER,
+  total_marks INTEGER DEFAULT 100,
   UNIQUE (assignment_id, student_id)
 );
 
@@ -96,6 +102,37 @@ CREATE TABLE IF NOT EXISTS ai_analytics_reports (
   content TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE assignments
+  ADD COLUMN IF NOT EXISTS total_marks INTEGER DEFAULT 100;
+
+ALTER TABLE assignment_recipients
+  ADD COLUMN IF NOT EXISTS qr_token TEXT,
+  ADD COLUMN IF NOT EXISTS qr_scanned BOOLEAN DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS qr_scanned_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS marks_obtained INTEGER,
+  ADD COLUMN IF NOT EXISTS total_marks INTEGER DEFAULT 100;
+
+CREATE UNIQUE INDEX IF NOT EXISTS assignment_recipients_qr_token_uq
+  ON assignment_recipients(qr_token)
+  WHERE qr_token IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_assignment_recipients_qr_token
+  ON assignment_recipients(qr_token);
+CREATE INDEX IF NOT EXISTS idx_assignment_recipients_marks
+  ON assignment_recipients(marks_obtained);
+
+DO $$
+DECLARE
+  recipient RECORD;
+BEGIN
+  FOR recipient IN
+    SELECT id FROM assignment_recipients WHERE qr_token IS NULL
+  LOOP
+    UPDATE assignment_recipients
+    SET qr_token = md5(random()::text || clock_timestamp()::text || recipient.id::text)
+    WHERE id = recipient.id;
+  END LOOP;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_branch_semester ON users(branch, semester);

@@ -1391,7 +1391,28 @@ router.get("/assignments/:id/qr-codes", async (req, res) => {
 router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
   try {
     const assignmentId = Number(req.params.assignmentId);
-    const { qrToken, marksObtained, totalMarks } = req.body;
+    const { marksObtained, totalMarks } = req.body;
+    let qrToken = typeof req.body.qrToken === "string" ? req.body.qrToken.trim() : "";
+
+    // Also accept a pasted/decoded QR payload (a full /scan URL or token query)
+    // instead of requiring the scanner UI to extract the token first.
+    if (/^https?:\/\//i.test(qrToken) || qrToken.includes("token=")) {
+      try {
+        const payloadUrl = /^https?:\/\//i.test(qrToken)
+          ? new URL(qrToken)
+          : null;
+        if (payloadUrl) {
+          qrToken = (payloadUrl.searchParams.get("token") || "").trim();
+        } else {
+          const queryString = qrToken.includes("?")
+            ? qrToken.slice(qrToken.indexOf("?") + 1)
+            : qrToken;
+          qrToken = (new URLSearchParams(queryString).get("token") || "").trim();
+        }
+      } catch {
+        qrToken = "";
+      }
+    }
 
     if (!qrToken) {
       return res.status(400).json({ success: false, error: "QR token is required." });
@@ -1421,6 +1442,25 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
     ).rows[0];
 
     if (!recipient) {
+      const otherAssignment = (
+        await query(
+          `
+            SELECT a.id, a.title
+            FROM assignment_recipients ar
+            JOIN assignments a ON a.id = ar.assignment_id
+            WHERE ar.qr_token = $1 AND a.created_by = $2
+            LIMIT 1
+          `,
+          [qrToken, req.user.id]
+        )
+      ).rows[0];
+
+      if (otherAssignment) {
+        return res.status(404).json({
+          success: false,
+          error: `This QR code belongs to "${otherAssignment.title}". Select that assignment first.`,
+        });
+      }
       return res.status(404).json({ success: false, error: "Invalid QR code." });
     }
 
