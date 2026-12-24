@@ -1385,13 +1385,13 @@ router.get("/assignments/:id/qr-codes", async (req, res) => {
 });
 
 // --------------------------------------------------
-// SCAN QR CODE - MARK SUBMISSION (TEACHER)
+// SCAN QR CODE - MARK SUBMISSION + MARKS (TEACHER)
 // --------------------------------------------------
 
 router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
   try {
     const assignmentId = Number(req.params.assignmentId);
-    const { qrToken } = req.body;
+    const { qrToken, marksObtained, totalMarks } = req.body;
 
     if (!qrToken) {
       return res.status(400).json({ success: false, error: "QR token is required." });
@@ -1411,7 +1411,7 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
     const recipient = (
       await query(
         `
-          SELECT ar.student_id, ar.status, u.full_name, u.usn
+          SELECT ar.student_id, ar.status, ar.marks_obtained, ar.total_marks, u.full_name, u.usn
           FROM assignment_recipients ar
           JOIN users u ON u.id = ar.student_id
           WHERE ar.assignment_id = $1 AND ar.qr_token = $2
@@ -1424,25 +1424,27 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
       return res.status(404).json({ success: false, error: "Invalid QR code." });
     }
 
-    if (recipient.status === "Submitted") {
-      return res.json({
-        success: true,
-        message: `${recipient.full_name} is already marked as Submitted.`,
-        alreadySubmitted: true,
-        student: { studentId: recipient.student_id, fullName: recipient.full_name, usn: recipient.usn },
-      });
-    }
-
     const nowIso = new Date().toISOString();
+    const previousStatus = recipient.status;
+    const previousMarks = recipient.marks_obtained;
 
     await withTransaction(async (client) => {
       await client.query(
         `
           UPDATE assignment_recipients
-          SET status = $1, marked_by = $2, marked_at = $3, qr_scanned = true, qr_scanned_at = $3
-          WHERE assignment_id = $4 AND student_id = $5
+          SET status = $1, marked_by = $2, marked_at = $3, qr_scanned = true, qr_scanned_at = $3,
+              marks_obtained = COALESCE($4, marks_obtained), total_marks = COALESCE($5, total_marks)
+          WHERE assignment_id = $6 AND student_id = $7
         `,
-        ["Submitted", req.user.id, nowIso, assignmentId, recipient.student_id]
+        [
+          "Submitted",
+          req.user.id,
+          nowIso,
+          marksObtained !== undefined ? Number(marksObtained) : null,
+          totalMarks !== undefined ? Number(totalMarks) : null,
+          assignmentId,
+          recipient.student_id,
+        ]
       );
 
       await client.query(
@@ -1452,19 +1454,138 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
           )
           VALUES ($1, $2, $3, $4, $5, $6)
         `,
-        [assignmentId, recipient.student_id, recipient.status, "Submitted", req.user.id, nowIso]
+        [assignmentId, recipient.student_id, previousStatus, "Submitted", req.user.id, nowIso]
       );
     });
 
+    const percentage =
+      totalMarks && marksObtained !== undefined
+        ? Math.round((Number(marksObtained) / Number(totalMarks)) * 100)
+        : null;
+
     return res.json({
       success: true,
-      message: `${recipient.full_name} marked as Submitted via QR scan.`,
-      student: { studentId: recipient.student_id, fullName: recipient.full_name, usn: recipient.usn },
+      message: `${recipient.full_name} marked as Submitted via QR scan.${
+        marksObtained !== undefined ? ` Marks: ${marksObtained}/${totalMarks || 100} (${percentage}%)` : ""
+      }`,
+      student: {
+        studentId: recipient.student_id,
+        fullName: recipient.full_name,
+        usn: recipient.usn,
+      },
+      marks: {
+        obtained: marksObtained !== undefined ? Number(marksObtained) : recipient.marks_obtained,
+        total: totalMarks !== undefined ? Number(totalMarks) : recipient.total_marks,
+        percentage,
+      },
       markedAt: nowIso,
     });
   } catch (error) {
     console.error("QR scan failed:", error.message || error);
     return res.status(500).json({ success: false, error: "Unable to process QR scan." });
+  }
+});
+
+// --------------------------------------------------
+// ASSIGNMENT REPORT - ALL STUDENTS WITH MARKS (TEACHER)
+// --------------------------------------------------
+
+router.get("/assignments/:id/report", async (req, res) => {
+  try {
+    const assignmentId = Number(req.params.id);
+    const assignment = (
+      await query(
+        "SELECT id, title, subject, deadline, deadline_time, total_marks FROM assignments WHERE id = $1 AND created_by = $2",
+        [assignmentId, req.user.id]
+      )
+    ).rows[0];
+
+    if (!assignment) {
+      return res.status(404).json({ success: false, error: "Assignment not found." });
+    }
+
+    const recipients = (
+      await query(
+        `
+          SELECT
+            ar.student_id,
+            ar.qr_token,
+            ar.qr_scanned,
+            ar.qr_scanned_at,
+            ar.status,
+            ar.marks_obtained,
+            ar.total_marks,
+            ar.marked_at,
+            u.full_name,
+            u.usn,
+            u.branch,
+            u.semester
+          FROM assignment_recipients ar
+          JOIN users u ON u.id = ar.student_id
+          WHERE ar.assignment_id = $1
+          ORDER BY u.usn ASC
+        `,
+        [assignmentId]
+      )
+    ).rows;
+
+    const totalStudents = recipients.length;
+    const submittedCount = recipients.filter((r) => r.status === "Submitted").length;
+    const scannedCount = recipients.filter((r) => r.qr_scanned === true).length;
+    const marksEnteredCount = recipients.filter((r) => r.marks_obtained !== null).length;
+
+    const report = recipients.map((r) => ({
+      studentId: r.student_id,
+      fullName: r.full_name,
+      usn: r.usn,
+      branch: r.branch,
+      semester: r.semester,
+      status: r.status,
+      qrScanned: r.qr_scanned === true,
+      qrScannedAt: r.qr_scanned_at,
+      marksObtained: r.marks_obtained,
+      totalMarks: r.total_marks,
+      percentage:
+        r.marks_obtained !== null && r.total_marks
+          ? Math.round((r.marks_obtained / r.total_marks) * 100)
+          : null,
+      submittedAt: r.marked_at,
+    }));
+
+    const classAverage =
+      marksEnteredCount > 0
+        ? Math.round(
+            (report
+              .filter((r) => r.percentage !== null)
+              .reduce((sum, r) => sum + r.percentage, 0) /
+              marksEnteredCount) *
+              100
+          ) / 100
+        : null;
+
+    return res.json({
+      success: true,
+      assignment: {
+        id: assignment.id,
+        title: assignment.title,
+        subject: assignment.subject,
+        deadline: assignment.deadline,
+        deadlineTime: assignment.deadline_time,
+        totalMarks: assignment.total_marks,
+      },
+      summary: {
+        totalStudents,
+        submittedCount,
+        scannedCount,
+        marksEnteredCount,
+        pendingCount: totalStudents - submittedCount,
+        classAverage,
+      },
+      report,
+    });
+  } catch (error) {
+    console.error("Assignment report failed:", error.message || error);
+    return res.status(500).json({ success: false, error: "Unable to generate report." });
   }
 });
 
