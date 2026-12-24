@@ -783,9 +783,35 @@ const shouldServeFrontend =
   fs.existsSync(frontendDistPath);
 
 if (shouldServeFrontend) {
-  app.use(express.static(frontendDistPath));
+  app.use((req, res, next) => {
+    const isHtmlOrRoute =
+      req.path === "/" ||
+      req.path.endsWith(".html") ||
+      !path.extname(req.path);
+    if (isHtmlOrRoute) {
+      res.setHeader(
+        "Cache-Control",
+        "no-cache, no-store, must-revalidate"
+      );
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
+    }
+    next();
+  });
+  app.use(
+    express.static(frontendDistPath, {
+      setHeaders(res, filePath) {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
+    })
+  );
 
   app.get("/{*path}", (req, res) => {
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
     res.sendFile(path.join(frontendDistPath, "index.html"));
   });
 }
