@@ -661,29 +661,28 @@ export default function TeacherDashboard({
         setSelectedAssignmentId(match.id);
         setTotalMarksInput(String(match.totalMarks ?? 100));
         setMarksObtainedInput("");
+        showToast(`${match.title} selected. Enter marks and save.`);
       } else {
         setError(
           "This QR belongs to an assignment not available in this teacher account."
         );
       }
     } else {
-      void resolveQrToken(token)
-        .then((resolved) => {
-          const match = assignments.find((a) => a.id === resolved.assignmentId);
-          if (match) {
-            setSelectedAssignmentId(match.id);
-            setTotalMarksInput(String(resolved.totalMarks || match.totalMarks || 100));
-            setMarksObtainedInput("");
-            showToast(`${resolved.assignmentTitle} selected. Enter marks and save.`);
-          } else {
-            setError("This QR belongs to an assignment unavailable in this account.");
-          }
-        })
-        .catch((err) =>
-          setError(getFriendlyError(err, "Unable to resolve this QR code."))
-        );
+      try {
+        const resolved = await resolveQrToken(token);
+        const match = assignments.find((a) => a.id === resolved.assignmentId);
+        if (match) {
+          setSelectedAssignmentId(match.id);
+          setTotalMarksInput(String(resolved.totalMarks || match.totalMarks || 100));
+          setMarksObtainedInput("");
+          showToast(`${resolved.assignmentTitle} selected. Enter marks and save.`);
+        } else {
+          setError("This QR belongs to an assignment unavailable in this account.");
+        }
+      } catch (err) {
+        setError(getFriendlyError(err, "Unable to resolve this QR code."));
+      }
     }
-    showToast("QR scanned! Assignment selected. Enter marks and save.");
   }
 
   // Load report when assignment changes and Report tab is active
