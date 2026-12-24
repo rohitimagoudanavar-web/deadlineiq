@@ -398,6 +398,14 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   margin: 5px 0 32px;
 }
 
+.di-welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .di-eyebrow {
   display: flex;
   align-items: center;
@@ -944,6 +952,8 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .di-breadcrumb { font-size: 11px; }
   .di-breadcrumb span { padding: 0 4px; }
   .di-welcome, .cv-heading, .as-heading, .ap-heading { align-items: flex-start; flex-direction: column; }
+  .di-welcome-actions { width: 100%; justify-content: flex-start; }
+  .di-welcome-actions .pt-btn { flex: 1 1 auto; justify-content: center; }
   .di-welcome h1, .cv-heading h1, .as-heading h1, .ap-heading h1 { font-size: 31px; }
   .di-date-card { min-width: 0; width: 100%; }
   .di-stats, .as-summary-grid, .ap-stats { gap: 10px; }

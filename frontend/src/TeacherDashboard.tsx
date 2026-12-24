@@ -45,6 +45,7 @@ import {
   getFriendlyError,
   getInitials,
   getAssignmentReport,
+  downloadAssignmentReportPdf,
   scanQrCode,
   type AuthUser,
   type NotificationItem,
@@ -1125,22 +1126,45 @@ export default function TeacherDashboard({
                     </div>
                   </div>
 
-                  <div style={{ marginTop: 20, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <button
-                      className="pt-btn pt-btn-secondary"
-                      onClick={() => {
-                        setReportLoading(true);
-                        getAssignmentReport(selectedAssignmentId || 0)
-                          .then((data) => {
-                            setReport(data);
-                          })
-                          .finally(() => setReportLoading(false));
-                      }}
-                    >
-                      <RefreshCw size={16} /> Refresh Report
-                    </button>
+                  <div style={{ marginTop: 20, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                      <button
+                        className="pt-btn pt-btn-secondary"
+                        onClick={() => {
+                          setReportLoading(true);
+                          getAssignmentReport(selectedAssignmentId || 0)
+                            .then((data) => {
+                              setReport(data);
+                            })
+                            .finally(() => setReportLoading(false));
+                        }}
+                      >
+                        <RefreshCw size={16} /> Refresh Report
+                      </button>
+                      <button
+                        className="pt-btn pt-btn-primary"
+                        disabled={
+                          report.summary.totalStudents === 0 ||
+                          report.summary.pendingCount > 0
+                        }
+                        title={
+                          report.summary.pendingCount > 0
+                            ? `Available after ${report.summary.pendingCount} student(s) submit`
+                            : "Download completed assignment report"
+                        }
+                        onClick={() => {
+                          void downloadAssignmentReportPdf(selectedAssignmentId || 0).catch((error) =>
+                            setError(getFriendlyError(error, "Unable to download report PDF"))
+                          );
+                        }}
+                      >
+                        <UploadCloud size={16} /> Download Report PDF
+                      </button>
+                    </div>
                     <small style={{ color: "#8f9bb4" }}>
-                      Pending: {report.summary.pendingCount} student(s)
+                      {report.summary.pendingCount > 0
+                        ? `Pending: ${report.summary.pendingCount} student(s)`
+                        : "All students submitted"}
                     </small>
                   </div>
                 </>
@@ -2032,12 +2056,20 @@ export default function TeacherDashboard({
                     Department: {user.branch || "Faculty"} · {user.email}
                   </p>
                 </div>
-                <button
-                  className="pt-btn pt-btn-primary"
-                  onClick={() => setActive("Create Assignment")}
-                >
-                  <FilePlus2 size={17} /> Create &amp; distribute assignment
-                </button>
+                <div className="di-welcome-actions">
+                  <button
+                    className="pt-btn pt-btn-primary"
+                    onClick={() => setActive("Create Assignment")}
+                  >
+                    <FilePlus2 size={17} /> Create &amp; distribute assignment
+                  </button>
+                  <button
+                    className="pt-btn pt-btn-secondary"
+                    onClick={() => setActive("QR Scan")}
+                  >
+                    <QrCode size={17} /> Scan QR
+                  </button>
+                </div>
               </section>
 
               <div className="pt-grid-4">

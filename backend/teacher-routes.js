@@ -1572,6 +1572,136 @@ router.post("/assignments/:assignmentId/scan-qr", async (req, res) => {
 });
 
 // --------------------------------------------------
+// ASSIGNMENT REPORT PDF
+// --------------------------------------------------
+
+function pdfSafeText(value) {
+  return String(value ?? "")
+    .replace(/[^\x20-\x7E]/g, "?")
+    .replace(/\\/g, "\\\\")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)");
+}
+
+function buildSimplePdf(pages) {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Kids [${kids}] /Count ${count} >>";
+  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+
+  const pageObjects = [];
+  for (let i = 0; i < pages.length; i += 1) {
+    const pageObjectNumber = 4 + i * 2;
+    const streamObjectNumber = pageObjectNumber + 1;
+    pageObjects.push(pageObjectNumber);
+    const stream = pages[i]
+      .map((line, index) => {
+        const size = index === 0 ? 16 : 10;
+        const y = index === 0 ? 770 : 740 - (index - 1) * 18;
+        return `BT /F1 ${size} Tf 50 ${y} Td (${pdfSafeText(line)}) Tj ET`;
+      })
+      .join("\n");
+    const streamBuffer = Buffer.from(stream, "ascii");
+    objects[pageObjectNumber] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${streamObjectNumber} 0 R >>`;
+    objects[streamObjectNumber] =
+      `<< /Length ${streamBuffer.length} >>\nstream\n${stream}\nendstream`;
+  }
+
+  objects[2] = `<< /Type /Pages /Kids [${pageObjects.map((number) => `${number} 0 R`).join(" ")}] /Count ${pages.length} >>`;
+
+  let pdf = Buffer.from("%PDF-1.4\n", "ascii");
+  const offsets = [0];
+  for (let i = 1; i < objects.length; i += 1) {
+    offsets[i] = pdf.length;
+    pdf = Buffer.concat([pdf, Buffer.from(`${i} 0 obj\n${objects[i]}\nendobj\n`, "ascii")]);
+  }
+
+  const xrefOffset = pdf.length;
+  let xref = `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let i = 1; i < objects.length; i += 1) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  xref += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.concat([pdf, Buffer.from(xref, "ascii")]);
+}
+
+router.get("/assignments/:id/report/pdf", async (req, res) => {
+  try {
+    const assignmentId = Number(req.params.id);
+    const assignment = (
+      await query(
+        "SELECT id, title, subject, total_marks FROM assignments WHERE id = $1 AND created_by = $2",
+        [assignmentId, req.user.id]
+      )
+    ).rows[0];
+
+    if (!assignment) {
+      return res.status(404).json({ success: false, error: "Assignment not found." });
+    }
+
+    const recipients = (
+      await query(
+        `
+          SELECT ar.status, ar.marks_obtained, ar.total_marks,
+                 u.full_name, u.usn
+          FROM assignment_recipients ar
+          JOIN users u ON u.id = ar.student_id
+          WHERE ar.assignment_id = $1
+          ORDER BY u.usn ASC NULLS LAST, u.full_name ASC
+        `,
+        [assignmentId]
+      )
+    ).rows;
+
+    const pendingCount = recipients.filter((recipient) => recipient.status !== "Submitted").length;
+    if (recipients.length === 0 || pendingCount > 0) {
+      return res.status(409).json({
+        success: false,
+        error: "The report PDF is available only after all assigned students have submitted.",
+      });
+    }
+
+    const lines = [
+      `Assignment Report: ${assignment.title}`,
+      `Subject: ${assignment.subject}`,
+      `Total Marks: ${assignment.total_marks || 100}`,
+      "",
+      "Student Name | USN | Marks Obtained | Out Of",
+      "------------------------------------------------",
+    ];
+
+    for (const recipient of recipients) {
+      const total = recipient.total_marks ?? assignment.total_marks ?? 100;
+      lines.push(
+        `${recipient.full_name || "Unknown"} | ${recipient.usn || "-"} | ${recipient.marks_obtained ?? "-"} | ${total}`
+      );
+    }
+
+    const pages = [];
+    const pageSize = 38;
+    for (let index = 0; index < lines.length; index += pageSize) {
+      pages.push(lines.slice(index, index + pageSize));
+    }
+
+    const pdf = buildSimplePdf(pages.length > 0 ? pages : [["Assignment Report", "No students assigned"]]);
+    const safeFilename = String(assignment.title)
+      .replace(/[^a-z0-9_-]+/gi, "-")
+      .replace(/^-+|-+$/g, "") || "assignment";
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeFilename}-report.pdf"`
+    );
+    return res.send(pdf);
+  } catch (error) {
+    console.error("Assignment report PDF failed:", error.message || error);
+    return res.status(500).json({ success: false, error: "Unable to generate report PDF." });
+  }
+});
+
+// --------------------------------------------------
 // ASSIGNMENT REPORT - ALL STUDENTS WITH MARKS (TEACHER)
 // --------------------------------------------------
 

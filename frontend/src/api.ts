@@ -275,3 +275,31 @@ export async function getAssignmentReport(assignmentId: number): Promise<{
 }> {
   return apiFetch(`/api/teacher/assignments/${assignmentId}/report`);
 }
+
+export async function downloadAssignmentReportPdf(assignmentId: number): Promise<void> {
+  const token = getStoredToken();
+  const response = await fetch(
+    `${API_URL}/api/teacher/assignments/${assignmentId}/report/pdf`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }
+  );
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.error || "Unable to download the assignment report PDF.");
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const filenameMatch = disposition.match(/filename="([^"]+)"/i);
+  const filename = filenameMatch?.[1] || "assignment-report.pdf";
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}
