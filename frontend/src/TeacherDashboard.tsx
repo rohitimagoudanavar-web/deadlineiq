@@ -689,6 +689,60 @@ export default function TeacherDashboard({
     }
   }
 
+  function extractQrTokenAndAssignmentId(text: string): {
+    token: string;
+    assignmentId: number | null;
+  } {
+    const trimmed = String(text || "").trim();
+    if (!trimmed) return { token: "", assignmentId: null };
+
+    let token = trimmed;
+    let assignmentId: number | null = null;
+    try {
+      if (/^https?:\/\//i.test(trimmed)) {
+        const url = new URL(trimmed);
+        token = (url.searchParams.get("token") || "").trim();
+        const aid = Number(url.searchParams.get("assignmentId"));
+        if (Number.isFinite(aid) && aid > 0) assignmentId = aid;
+      } else if (trimmed.includes("token=")) {
+        const params = new URLSearchParams(trimmed.split("?")[1] || trimmed);
+        token = (params.get("token") || "").trim();
+        const aid = Number(params.get("assignmentId"));
+        if (Number.isFinite(aid) && aid > 0) assignmentId = aid;
+      }
+    } catch {
+      token = trimmed;
+    }
+    return { token, assignmentId };
+  }
+
+  async function resolveManualQrInput(text: string) {
+    const { token, assignmentId } = extractQrTokenAndAssignmentId(text);
+    if (!token) return;
+
+    if (assignmentId) {
+      const match = assignments.find((a) => a.id === assignmentId);
+      if (match) {
+        setSelectedAssignmentId(match.id);
+        setTotalMarksInput(String(match.totalMarks ?? 100));
+        showToast(`${match.title} selected from QR.`);
+        return;
+      }
+    }
+
+    try {
+      const resolved = await resolveQrToken(token);
+      const match = assignments.find((a) => a.id === resolved.assignmentId);
+      if (match) {
+        setSelectedAssignmentId(match.id);
+        setTotalMarksInput(String(resolved.totalMarks || match.totalMarks || 100));
+        showToast(`${resolved.assignmentTitle} selected. Enter marks and save.`);
+      }
+    } catch (err) {
+      setError(getFriendlyError(err, "Unable to resolve this QR code."));
+    }
+  }
+
   // Load report when assignment changes and Report tab is active
   useEffect(() => {
     if (active === "Report" && selectedAssignmentId) {
@@ -921,6 +975,15 @@ export default function TeacherDashboard({
                       placeholder="Scan QR or paste token here..."
                       value={qrTokenInput}
                       onChange={(e) => setQrTokenInput(e.target.value)}
+                      onBlur={() => {
+                        void resolveManualQrInput(qrTokenInput);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void resolveManualQrInput(qrTokenInput);
+                        }
+                      }}
                     />
                   </div>
                   <div className="pt-field">
@@ -942,7 +1005,7 @@ export default function TeacherDashboard({
                       min={1}
                       placeholder="e.g. 100 (defaults to 100)"
                       value={totalMarksInput}
-                      onChange={(e) => setTotalMarksInput(e.target.value)}
+                      readOnly
                     />
                   </div>
                 </div>
