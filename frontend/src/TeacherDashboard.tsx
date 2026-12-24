@@ -586,6 +586,7 @@ export default function TeacherDashboard({
     success: boolean;
     message: string;
     student: { studentId: number; fullName: string; usn: string | null };
+    marks?: { obtained: number | null; total: number | null; percentage: number | null };
   } | null>(null);
   const [qrScanLoading, setQrScanLoading] = useState(false);
   const [qrTokenInput, setQrTokenInput] = useState("");
